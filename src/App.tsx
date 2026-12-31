@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Box, Braces, Building2, Code, Download, FileImage, Files, Image as ImageIcon, Layers, Loader, Maximize, Minimize, RotateCcw, Ruler, Sheet, X } from 'lucide-react'
+import { Bot, Check } from 'lucide-react'
+import GUIDE from './lib/agent-guide.md?raw'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
@@ -57,6 +59,11 @@ export default function App() {
   const { plans, diag } = useMemo(() => { try { return parseArch(ds) } catch (e) { return { plans: [] as Plan[], diag: [`Parse failed: ${(e as Error).message}`] } } }, [ds])
   const [mode, setMode] = useState<Mode>('building'), [sel, setSel] = useState(0), [hover, setHover] = useState<number | null>(null), [eng, setEng] = useState(false)
   const [code, setCode] = useState(() => window.innerWidth >= 1024), [full, setFull] = useState(false), [menu, setMenu] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyGuide = async () => {
+    try { await navigator.clipboard.writeText(GUIDE); setCopied(true); setTimeout(() => setCopied(false), 2000) }
+    catch { download('archlang-agent-guide.md', GUIDE, 'text/markdown') }
+  }
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null)
   const multi = plans.length > 1, emode: Mode = multi ? mode : 'floor', cur = Math.min(sel, Math.max(plans.length - 1, 0))
   const host = useRef<HTMLDivElement>(null), v = useRef<Viewer | null>(null)
@@ -185,6 +192,10 @@ export default function App() {
                 <button type='button' onClick={() => setCode(false)} className='text-slate-400 hover:text-white' aria-label='Close editor'><X size={14} /></button>
               </span>
             </div>
+            <button type='button' onClick={() => void copyGuide()} title='Paste this into an AI agent, then describe your building' className='mx-3 mb-2 flex items-center justify-center gap-2 rounded-lg border border-sky-400/40 px-3 py-2 text-sm text-sky-300 hover:bg-sky-400/10'>
+              {copied ? <Check size={16} /> : <Bot size={16} />}
+              <span aria-live='polite'>{copied ? 'Copied! Paste it into your AI agent' : 'Copy guide for AI agents'}</span>
+            </button>
             <textarea value={src} onChange={e => setSrc(e.target.value)} spellCheck={false} aria-label='ArchLang source' placeholder={'plan "0:Ground" {\n  …\n}'}
               className='mono flex-1 min-h-0 resize-none bg-black/25 mx-3 mb-3 rounded-xl p-3 text-[12px] leading-5 outline-none focus:ring-1 focus:ring-sky-400/60 whitespace-pre' />
             {diag.length > 0 && <ul className='mono text-xs max-h-32 overflow-auto px-3 pb-3 text-amber-200/90 space-y-0.5'>{diag.map((d, i) => <li key={i}>{d}</li>)}</ul>}
