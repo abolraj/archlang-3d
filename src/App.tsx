@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
@@ -47,7 +47,8 @@ function Engineer({ p }: { p: Plan }) {
 
 export default function App() {
   const [src, setSrc] = useState(SAMPLE)
-  const ds = useDeferredValue(src)
+  const [ds, setDs] = useState(src)
+  useEffect(() => { const t = setTimeout(() => setDs(src), 300); return () => clearTimeout(t) }, [src])
   const { plans, diag } = useMemo(() => { try { return parseArch(ds) } catch (e) { return { plans: [] as Plan[], diag: [`Parse failed: ${(e as Error).message}`] } } }, [ds])
   const [mode, setMode] = useState<Mode>('building'), [sel, setSel] = useState(0), [hover, setHover] = useState<number | null>(null), [eng, setEng] = useState(false)
   const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null)

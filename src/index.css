@@ -3,6 +3,6 @@
 html, body, #root { height: 100%; margin: 0; background: #0c1220; }
 body { font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; color: #dbe4f3; }
 .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
-.glass { background: rgb(14 21 36 / .74); backdrop-filter: blur(14px); border: 1px solid rgb(148 176 220 / .14); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
+.glass { background: rgb(14 21 36 / .92); border: 1px solid rgb(148 176 220 / .14); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 ::-webkit-scrollbar { width: 8px; height: 8px }
 ::-webkit-scrollbar-thumb { background: rgb(148 176 220 / .22); border-radius: 8px }

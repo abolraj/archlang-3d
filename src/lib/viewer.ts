@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { FH, innerRect, type Bounds, type Furn, type Op, type Plan, type Room, type Wall } from './archlang'
 
@@ -18,7 +19,7 @@ const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new
 const mk = () => ({
   ext: std('#ece6dc'), part: std('#f8f6f2'), slab: std('#9d9c98', { roughness: 0.95 }),
   frame: std('#242a33', { roughness: 0.4, metalness: 0.6 }),
-  glass: new THREE.MeshPhysicalMaterial({ color: '#8cc8ea', transparent: true, opacity: 0.3, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }),
+  glass: new THREE.MeshStandardMaterial({ color: '#8cc8ea', transparent: true, opacity: 0.3, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }),
   door: std('#a87548', { roughness: 0.55 }), metal: std('#8b929b', { roughness: 0.35, metalness: 0.7 }),
   wood: std('#c8a27a', { roughness: 0.6 }), tile: std('#d6dde3', { roughness: 0.25 }), stone: std('#b9b3a8', { roughness: 0.8 }), asphalt: std('#34373d', { roughness: 1 }),
   white: std('#f3f3f1'), dark: std('#252830'), sofa: std('#5b7a8e'), fab: std('#e8dfcf'), rug: std('#b4675a'),
@@ -28,8 +29,9 @@ const mk = () => ({
 })
 type M = ReturnType<typeof mk>
 
+const UNIT = new THREE.BoxGeometry(1, 1, 1)
 const box = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, mt: THREE.Material) => {
-  const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt)
+  const k = new THREE.Mesh(UNIT, mt); k.scale.set(w, h, d)
   k.position.set(x, y + h / 2, z); k.castShadow = k.receiveShadow = true; g.add(k); return k
 }
 
@@ -224,6 +226,30 @@ function buildStairs(g: THREE.Group, p: Plan, plans: Plan[], m: M) {
   }
 }
 
+/** Bake all static parts sharing a material into one object: far fewer draw calls. */
+function merge(root: THREE.Group) {
+  root.updateMatrixWorld(true)
+  const inv = root.matrixWorld.clone().invert()
+  const sets = new Map<string, (THREE.Mesh | THREE.LineSegments)[]>()
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments) || o.userData.noPick) return
+    const key = `${o.type}:${(o.material as THREE.Material).uuid}:${o.castShadow}`
+    const list = sets.get(key)
+    if (list) list.push(o); else sets.set(key, [o])
+  })
+  sets.forEach(list => {
+    const parts = list.map(o => o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)))
+    const geo = mergeGeometries(parts)
+    parts.forEach(g => g.dispose())
+    if (!geo) return
+    const first = list[0], mt = first.material as THREE.Material
+    const n = first instanceof THREE.Mesh ? new THREE.Mesh(geo, mt) : new THREE.LineSegments(geo, mt)
+    n.castShadow = first.castShadow; n.receiveShadow = first.receiveShadow
+    list.forEach(o => { o.removeFromParent(); o.geometry.dispose() })
+    root.add(n)
+  })
+}
+
 interface Floor { idx: number; plan: Plan; group: THREE.Group; meshes: THREE.Mesh[]; mats: Set<THREE.Material>; box: THREE.Box3 }
 
 function dimLine(g: THREE.Group, m: M, ax: number, az: number, bx: number, bz: number, text: string) {
@@ -282,6 +308,7 @@ function buildFloor(p: Plan, eng: boolean, idx: number, plans: Plan[]): Floor {
     dimLine(g, m, x0, y0 - 0.9, x1, y0 - 0.9, fmt(x1 - x0, p.unit)); dimLine(g, m, x1 + 0.9, y0, x1 + 0.9, y1, fmt(y1 - y0, p.unit))
   }
 
+  merge(g)
   g.updateMatrixWorld(true)
   const meshes: THREE.Mesh[] = [], mats = new Set<THREE.Material>()
   g.traverse(o => {
@@ -302,8 +329,9 @@ function fade(f: Floor, k: number) {
 }
 
 export function createViewer(el: HTMLElement, ev: Events) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false // shadows are redrawn only when the model changes
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05
   el.appendChild(renderer.domElement)
 
@@ -312,7 +340,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
   scene.environmentIntensity = 0.5
   scene.add(new THREE.HemisphereLight('#ffffff', '#33405a', 0.4))
-  const sun = new THREE.DirectionalLight('#fff0dc', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03
+  const sun = new THREE.DirectionalLight('#fff0dc', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
   const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-PI / 2), std('#131b2b', { roughness: 1 })); ground.receiveShadow = true; scene.add(ground)
   const world = new THREE.Group(); scene.add(world)
@@ -322,9 +350,12 @@ export function createViewer(el: HTMLElement, ev: Events) {
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = PI / 2 - 0.02; controls.screenSpacePanning = true
 
   let floors: Floor[] = [], mode: Mode = 'building', sel = 0, hover: number | null = null
+  let dirty = true
+  const invalidate = () => { dirty = true; renderer.shadowMap.needsUpdate = true }
+  controls.addEventListener('change', () => { dirty = true })
   let goal: { pos: THREE.Vector3; tgt: THREE.Vector3 } | null = null
 
-  const resize = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() }
+  const resize = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true }
   const ro = new ResizeObserver(resize); ro.observe(el); resize()
 
   const fit = (snap: boolean) => {
@@ -339,9 +370,9 @@ export function createViewer(el: HTMLElement, ev: Events) {
   }
   controls.addEventListener('start', () => { goal = null })
 
-  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); hover = null; ev.onHover?.(null) }
+  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); hover = null; ev.onHover?.(null); invalidate() }
   const highlight = (i: number | null) => {
-    hover = i; ev.onHover?.(i)
+    hover = i; ev.onHover?.(i); invalidate()
     floors.forEach(f => fade(f, mode === 'building' && i != null && f.idx !== i ? 0.1 : 1))
     renderer.domElement.style.cursor = mode === 'building' && i != null ? 'pointer' : 'grab'
   }
@@ -369,7 +400,9 @@ export function createViewer(el: HTMLElement, ev: Events) {
   const loop = () => {
     raf = requestAnimationFrame(loop)
     if (goal) { camera.position.lerp(goal.pos, 0.1); controls.target.lerp(goal.tgt, 0.1); if (camera.position.distanceTo(goal.pos) < 0.01) goal = null }
-    controls.update(); renderer.render(scene, camera)
+    if (goal) dirty = true
+    controls.update()
+    if (dirty) { dirty = false; renderer.render(scene, camera) }
   }
   loop()
 
@@ -382,7 +415,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
     load(plans: Plan[], eng: boolean) {
       const first = !floors.length; clear()
       floors = plans.map((p, i) => buildFloor(p, eng, i, plans)); floors.forEach(f => world.add(f.group))
-      if (!floors.length) return
+      if (!floors.length) { invalidate(); return }
       sel = Math.min(sel, floors.length - 1)
       const all = new THREE.Box3(); floors.forEach(f => all.union(f.box))
       const c = all.getCenter(new THREE.Vector3()), r = all.getBoundingSphere(new THREE.Sphere()).radius
