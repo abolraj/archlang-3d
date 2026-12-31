@@ -1,0 +1,16 @@
+{
+  "name": "ArchLang 3D",
+  "short_name": "ArchLang 3D",
+  "description": "Describe a building in plain text and explore it in 3D.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    { "src": "./favicon-32.png",  "sizes": "32x32",   "type": "image/png" },
+    { "src": "./favicon-64.png",  "sizes": "64x64",   "type": "image/png" },
+    { "src": "./favicon-128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "./favicon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
