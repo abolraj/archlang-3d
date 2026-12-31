@@ -1,47 +1,61 @@
-# ArchLang 3D
+![Archlang3d](./public/archlang3d.png)
 
-Write a building as plain text and explore it in 3D, right in the browser. No backend needed.
+# 🏗️ ArchLang 3D
 
-## Features
+![Archlang3d](./screenshots/1.png)
 
-- **3D views:** whole building or single floor. Hover to isolate a floor, click to open it.
-- **Stairs:** two flights with a mid-landing, and an opening in the floor above.
-- **Engineer mode:** dimensions, grid, areas and schedules.
-- **AI ready:** copy the built-in guide into any AI agent and describe your building.
-- **Six languages:** English, فارسی, العربية, Français, Deutsch, 中文, with right-to-left layout.
-- **Full screen** and responsive layout.
+**Describe a building in plain text and walk through it in 3D — right in your browser.** ✨
+No backend, no sign-up, no data leaving your machine. 🔒
 
-## Exports
+ArchLang 3D is a browser-based modelling tool: you write a short, human-readable description of a building, and the app turns it into an interactive 3D model, 2D plans, schedules and printable drawings. 📐➡️🏠
+
+---
+
+## ✨ Features
+
+- 🧊 **3D views** — Inspect the whole building at once or a single floor. Hover a floor to isolate it, click to open it.
+- 🪜 **Stairs** — Two flights with a mid-landing, plus an opening cut into the floor above.
+- 📏 **Engineer mode** — Dimensions, grid, areas and schedules, all in one place.
+- 🤖 **AI ready** — Copy the built-in guide into any AI agent and describe your building in natural language.
+- 🌍 **Six languages** — English, فارسی, العربية, Français, Deutsch and 中文, with full right-to-left (RTL) layout support.
+- 🖥️ **Full screen & responsive** — Works on desktop, tablet and mobile.
+
+---
+
+## 📦 Exports
 
 | Export | Contents |
 | --- | --- |
-| PNG | Current camera view |
-| GLB | 3D model, all floors or one |
-| SVG | 2D plan, one floor or all |
-| JSON | Geometry and metrics |
-| CSV | Room schedule |
-| HTML 2D map | Interactive offline floor plans |
-| Engineering drawings | A3 sheets, printable to PDF |
-| 3D viewer (HTML) | Read-only offline copy of the app |
+| 🖼️ **PNG** | Current camera view |
+| 🧊 **GLB** | 3D model — all floors or a single one |
+| 🗺️ **SVG** | 2D plan — one floor or all floors |
+| 🧾 **JSON** | Geometry and metrics |
+| 📊 **CSV** | Room schedule |
+| 🗂️ **HTML 2D map** | Interactive, offline floor plans |
+| 📄 **Engineering drawings** | A3 sheets, printable to PDF |
+| 👁️ **3D viewer (HTML)** | Read-only, offline copy of the app |
 
-The interface is translated. Exported documents and parser messages are in English.
+> ⚠️ **Note:** The interface is translated, but exported documents and parser messages are always in English.  
+> 📌 Engineering drawings are intended for presentation — **not for construction**.
 
-Engineering drawings are for presentation, not construction.
+---
 
-## Getting started
+## 🚀 Getting started
 
-Requires Node.js 20.19 or newer and pnpm.
+**Requirements:** [Node.js](https://nodejs.org/) 20.19 or newer and [pnpm](https://pnpm.io/).
 
 ```bash
 pnpm install
-pnpm dev       # development server
-pnpm build     # type check and production build
-pnpm preview   # serve the build
+pnpm dev       # 🛠️  start the development server
+pnpm build     # ✅  type check and production build
+pnpm preview   # 👀  serve the production build
 ```
 
-The **3D viewer (HTML)** export works only from a production build (`pnpm preview` or a deployed site).
+> 💡 The **3D viewer (HTML)** export only works from a production build (`pnpm preview` or a deployed site).
 
-## ArchLang example
+---
+
+## 📝 ArchLang example
 
 ```
 plan "0:Home" {
@@ -57,28 +71,39 @@ plan "0:Home" {
 }
 ```
 
-The title is `level:name`, one `plan` per floor. The full syntax is in [`src/lib/agent-guide.md`](src/lib/agent-guide.md).
+Each `plan` represents one floor, and its title follows the `level:name` format (for example, `0:Home`). 🏢  
+The complete syntax reference lives in [`src/lib/agent-guide.md`](src/lib/agent-guide.md). 📖
 
-## Keyboard shortcuts
+---
+
+## ⌨️ Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
-| `B` | Building view |
-| `↑` / `↓` | Change floor |
-| `C` | Code editor |
-| `E` | Engineer mode |
-| `R` | Reset camera |
-| `F` | Full screen |
-| `Esc` | Close menus, exit full screen |
+| `B` | 🏢 Building view |
+| `↑` / `↓` | 🔼🔽 Change floor |
+| `C` | 💻 Code editor |
+| `E` | 📏 Engineer mode |
+| `R` | 🎯 Reset camera |
+| `F` | ⛶ Full screen |
+| `Esc` | ❌ Close menus, exit full screen |
 
-## Deploying to GitHub Pages
+---
 
-Set `base: './'` in `vite.config.ts`, build, and publish the `dist` folder.
+## 🌐 Deploying to GitHub Pages
 
-## Tech stack
+1. Set `base: './'` in `vite.config.ts`.
+2. Run `pnpm build`.
+3. Publish the `dist` folder.
 
-React, TypeScript, Vite, Tailwind CSS, three.js and Lucide icons.
+---
 
-## License
+## 🧰 Tech stack
+
+[React](https://react.dev/) ⚛️ · [TypeScript](https://www.typescriptlang.org/) 🔷 · [Vite](https://vitejs.dev/) ⚡ · [Tailwind CSS](https://tailwindcss.com/) 🎨 · [three.js](https://threejs.org/) 🧊 · [Lucide](https://lucide.dev/) 🎯 icons
+
+---
+
+## 📜 License
 
 [MIT](LICENSE)
