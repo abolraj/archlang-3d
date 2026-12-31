@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Box, Braces, Building2, Code, Download, FileImage, Files, Image as ImageIcon, Layers, Loader, Maximize, Minimize, RotateCcw, Ruler, Sheet, X } from 'lucide-react'
+import { Box, Braces, Building2, Code, Download, FileImage, Files, Globe, Image as ImageIcon, Layers, Loader, Maximize, Minimize, RotateCcw, Ruler, Sheet, X } from 'lucide-react'
 import { Bot, Check } from 'lucide-react'
 import GUIDE from './lib/agent-guide.md?raw'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
-import { download, downloadURL, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
+import { download, downloadURL, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
 
 const Btn = ({ on, off, title, onClick, children }: { on?: boolean; off?: boolean; title?: string; onClick: () => void; children: ReactNode }) => (
   <button type='button' title={title} aria-label={title} disabled={off} onClick={onClick} aria-pressed={on}
@@ -50,7 +50,7 @@ function Engineer({ p }: { p: Plan }) {
   )
 }
 
-const EXPORT_ICONS = [<ImageIcon size={16} />, <Box size={16} />, <FileImage size={16} />, <Files size={16} />, <Braces size={16} />, <Sheet size={16} />]
+const EXPORT_ICONS = [<ImageIcon size={16} />, <Box size={16} />, <FileImage size={16} />, <Files size={16} />, <Braces size={16} />, <Sheet size={16} />, <Globe size={16} />]
 
 export default function App() {
   const [src, setSrc] = useState(SAMPLE)
@@ -126,6 +126,7 @@ export default function App() {
     ['SVG plans', 'Every floor', () => saveSVG(plans)],
     ['JSON data', 'Geometry and metrics', () => download('archlang.json', plansToJSON(plans, diag), 'application/json')],
     ['CSV rooms', 'Room schedule', () => download('archlang-rooms.csv', roomsToCSV(plans), 'text/csv')],
+    ['HTML map', 'Interactive page, all floors', () => download('archlang-plans.html', plansToHTML(plans), 'text/html')],
   ]
 
   const viewSwitch = (

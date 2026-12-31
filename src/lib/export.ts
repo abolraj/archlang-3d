@@ -124,7 +124,7 @@ export function planToSVG(p: Plan, opts: { engineer?: boolean } = {}): string {
   for (const r of p.rooms) {
     const c = CO[roomKind(r)]
     parts.push(
-      `<rect x="${C.X(r.x).toFixed(4)}" y="${C.Y(r.y + r.d).toFixed(4)}" width="${r.w.toFixed(4)}" height="${r.d.toFixed(4)}" fill="${c.fill}" stroke="${c.line}" stroke-width="0.02"/>`
+      `<rect x="${C.X(r.x).toFixed(4)}" y="${C.Y(r.y + r.d).toFixed(4)}" width="${r.w.toFixed(4)}" height="${r.d.toFixed(4)}" fill="${c.fill}" stroke="${c.line}" stroke-width="0.02" data-room="${esc(r.id)}"/>`
     )
   }
 
@@ -234,6 +234,61 @@ export function roomsToCSV(plans: Plan[]): string {
         (r.w * r.d).toFixed(2), p.unit,
       ])
   return rows.map(r => r.map(v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',')).join('\n')
+}
+
+/** Self-contained interactive floor-plan page that works offline. */
+export function plansToHTML(plans: Plan[]): string {
+  const svg = (p: Plan, engineer: boolean) => planToSVG(p, { engineer }).replace(/^<\?xml[^>]*>\s*/, '')
+  const tabs = plans.map((p, i) => `<button data-tab="${i}">${p.level} · ${esc(p.name)}</button>`).join('')
+  const floors = plans.map((p, i) => {
+    const m = metrics(p)
+    const rooms = p.rooms.map(r => `<li><button data-id="${esc(r.id)}"><span>${esc(r.label)}</span><b>${(r.w * r.d).toFixed(1)} m²</b></button></li>`).join('')
+    return `<section data-floor="${i}"><div class="map"><div class="sheet"><div class="plain">${svg(p, false)}</div><div class="dims">${svg(p, true)}</div></div></div>
+<aside><h2>Level ${p.level} · ${esc(p.name)}</h2><p>${m.w.toFixed(1)} × ${m.d.toFixed(1)} m · ${m.gross.toFixed(1)} m²</p><p>${m.doors} doors · ${m.windows} windows</p><ul>${rooms}</ul></aside></section>`
+  }).join('')
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Floor plans</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#0c1220;color:#dbe4f3;font:14px system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid #ffffff1a}
+button{font:inherit;color:inherit;background:#ffffff12;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}button.on{background:#38bdf8;color:#04101f}
+.sp{margin-left:auto}section{flex:1;min-height:0;display:none;gap:12px;padding:12px}section.on{display:flex}
+.map{flex:1;min-width:0;min-height:0;overflow:hidden;background:#fff;border-radius:16px;box-shadow:0 20px 50px #0008;touch-action:none;cursor:grab}
+.sheet,.plain,.dims{width:100%;height:100%}.sheet svg{width:100%;height:100%}.dims,body.eng .plain{display:none}body.eng .dims{display:block}
+svg text{pointer-events:none}rect.hit{fill:#fbbf24}
+aside{width:260px;overflow:auto}h2{font-size:16px;margin:0 0 6px}p{margin:2px 0;color:#94a3b8}ul{list-style:none;padding:0}li button{width:100%;display:flex;justify-content:space-between;margin-bottom:4px;text-align:left}
+@media(max-width:700px){section.on{flex-direction:column}aside{width:auto;max-height:35%}}
+@media print{body{height:auto;display:block;background:#fff;color:#000}header{display:none}section{display:block!important;break-after:page}.map{height:75vh;box-shadow:none}.sheet{transform:none!important}aside{width:auto}li button{border:1px solid #ddd}}
+</style></head><body>
+<header>${tabs}<button class="sp" id="dim">Dimensions</button><button id="out">−</button><button id="in">+</button><button id="fit">Fit</button><button id="print">Print / PDF</button></header>
+${floors}
+<script>
+const all = s => [...document.querySelectorAll(s)], $ = id => document.getElementById(id)
+let z = 1, x = 0, y = 0, drag = null
+const draw = () => all('section.on .sheet').forEach(e => e.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')')
+const zoom = k => { z = Math.min(8, Math.max(0.5, z * k)); draw() }
+const fit = () => { z = 1; x = y = 0; draw() }
+const show = i => { all('section').forEach(e => e.classList.toggle('on', e.dataset.floor === i)); all('[data-tab]').forEach(e => e.classList.toggle('on', e.dataset.tab === i)); fit() }
+all('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab))
+all('.map').forEach(m => {
+  m.onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 0.9) }
+  m.onpointerdown = e => { drag = [e.clientX - x, e.clientY - y]; m.setPointerCapture(e.pointerId) }
+  m.onpointermove = e => { if (drag) { x = e.clientX - drag[0]; y = e.clientY - drag[1]; draw() } }
+  m.onpointerup = m.onpointercancel = () => { drag = null }
+})
+all('[data-id]').forEach(b => b.onclick = () => {
+  const on = !b.classList.contains('on'), s = b.closest('section')
+  s.querySelectorAll('[data-id]').forEach(e => e.classList.remove('on'))
+  b.classList.toggle('on', on)
+  s.querySelectorAll('[data-room]').forEach(r => r.classList.toggle('hit', on && r.dataset.room === b.dataset.id))
+})
+$('in').onclick = () => zoom(1.25)
+$('out').onclick = () => zoom(0.8)
+$('fit').onclick = fit
+$('dim').onclick = () => $('dim').classList.toggle('on', document.body.classList.toggle('eng'))
+$('print').onclick = () => print()
+show('0')
+</script></body></html>`
 }
 
 export function sanitize(s: string): string {
