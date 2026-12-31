@@ -51,6 +51,21 @@ function Engineer({ p }: { p: Plan }) {
   )
 }
 
+const stripes = (a: string, b: string, c: string) => <><path fill={a} d='M0 0h24v5.34H0z' /><path fill={b} d='M0 5.33h24v5.34H0z' /><path fill={c} d='M0 10.66h24V16H0z' /></>
+
+const FLAGS: Record<Lang, ReactNode> = {
+  en: <><path fill='#012169' d='M0 0h24v16H0z' /><path stroke='#fff' strokeWidth='3.2' d='M0 0l24 16M24 0L0 16' /><path stroke='#C8102E' strokeWidth='1.4' d='M0 0l24 16M24 0L0 16' /><path stroke='#fff' strokeWidth='5.4' d='M12 0v16M0 8h24' /><path stroke='#C8102E' strokeWidth='3.2' d='M12 0v16M0 8h24' /></>,
+  fa: <>{stripes('#239F40', '#fff', '#DA0000')}<path fill='none' stroke='#DA0000' strokeWidth='.55' strokeLinecap='round' d='M12 6.1v4M11.3 6.3c-1 .9-1 2.6.3 3.5M12.7 6.3c1 .9 1 2.6-.3 3.5M10.5 6.5c-1.3 1.5-.7 3.200.9 3.600M13.5 6.5c1.3 1.5.7 3.2-.9 3.6' /></>,
+  ar: <>{stripes('#00732F', '#fff', '#000')}<path fill='#f00' d='M0 0h6v16H0z' /></>,
+  fr: <><path fill='#002654' d='M0 0h8v16H0z' /><path fill='#fff' d='M8 0h8v16H8z' /><path fill='#CE1126' d='M16 0h8v16h-8z' /></>,
+  de: stripes('#000', '#D00', '#FFCE00'),
+  zh: <><path fill='#EE1C25' d='M0 0h24v16H0z' /><path fill='#FF0' d='M4 1.6l1.41 4.34-3.69-2.68h4.56L2.59 5.94zM8 1l.3 1-.9-.6h1.2l-.9.6zM9.6 2.6l.3 1-.9-.6h1.2l-.9.6zM9.6 4.9l.3 1-.9-.6h1.2l-.9.6zM8 6.5l.3 1-.9-.6h1.2l-.9.6z' /></>,
+}
+
+const Flag = ({ code }: { code: Lang }) => (
+  <svg viewBox='0 0 24 16' width='24' height='16' aria-hidden='true' className='shrink-0 rounded-[3px] ring-1 ring-white/20'>{FLAGS[code]}</svg>
+)
+
 // Set only inside an exported viewer file.
 const SHARED = (window as Window & { __ARCH__?: { src: string } }).__ARCH__
 
@@ -70,6 +85,7 @@ export default function App() {
     document.documentElement.dir = lang === 'fa' || lang === 'ar' ? 'rtl' : 'ltr'
     try { localStorage.setItem('lang', lang) } catch { /* storage blocked */ }
   }, [lang])
+  const [langMenu, setLangMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const copyGuide = async () => {
     try { await navigator.clipboard.writeText(GUIDE); setCopied(true); setTimeout(() => setCopied(false), 2000) }
@@ -104,7 +120,7 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('textarea, input, select')) return
       const k = e.key.toLowerCase()
       if (k === 'f') toggleFull()
-      else if (k === 'escape') { setMenu(false); if (full) toggleFull() }
+      else if (k === 'escape') { setMenu(false); setLangMenu(false); if (full) toggleFull() }
       else if (k === 'c') { if (!full && !SHARED) setCode(x => !x) }
       else if (k === 'e') setEng(x => !x)
       else if (k === 'r') v.current?.resetView()
@@ -189,9 +205,24 @@ export default function App() {
                 </>
               )}
             </div>
-            <select value={lang} onChange={e => setLanguage(e.target.value as Lang)} title={t('Language')} aria-label={t('Language')} className='h-9 rounded-lg bg-slate-800 px-1.5 text-sm text-slate-200'>
-              {LANGS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select>
+            <div className='relative'>
+              <Btn title='Language' onClick={() => { setMenu(false); setLangMenu(x => !x) }}><Flag code={lang} /></Btn>
+              {langMenu && (
+                <>
+                  <div className='fixed inset-0 z-20' onClick={() => setLangMenu(false)} />
+                  <div className='absolute end-0 top-11 z-30 w-44 rounded-xl bg-slate-800 border border-white/10 shadow-2xl p-1'>
+                    {LANGS.map(([code, name]) => (
+                      <button key={code} type='button' lang={code} aria-pressed={code === lang} onClick={() => { setLanguage(code); setLangMenu(false) }}
+                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-start hover:bg-white/10 ${code === lang ? 'bg-white/10' : ''}`}>
+                        <Flag code={code} />
+                        <span className='flex-1'>{name}</span>
+                        {code === lang && <Check size={16} className='text-sky-300' />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
             <Btn title='Full screen (F)' onClick={toggleFull}><Maximize size={18} /></Btn>
           </div>
         </header>
