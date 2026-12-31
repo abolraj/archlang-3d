@@ -7,6 +7,7 @@ import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
 import { download, downloadURL, appToHTML, plansToDrawings, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
+import Footer from './components/Footer'
 
 const Btn = ({ on, off, title, onClick, children }: { on?: boolean; off?: boolean; title?: string; onClick: () => void; children: ReactNode }) => (
   <button type='button' title={title && t(title)} aria-label={title && t(title)} disabled={off} onClick={onClick} aria-pressed={on}
@@ -104,7 +105,7 @@ export default function App() {
 
   const toggleFull = () => {
     if (full) { if (document.fullscreenElement) void document.exitFullscreen() }
-    else document.documentElement.requestFullscreen?.().catch(() => {})
+    else document.documentElement.requestFullscreen?.().catch(() => { })
     setFull(!full); setMenu(false)
   }
   useEffect(() => {
@@ -247,6 +248,7 @@ export default function App() {
             <textarea value={src} onChange={e => setSrc(e.target.value)} spellCheck={false} dir='ltr' aria-label={t('ArchLang source')} placeholder={'plan "0:Ground" {\n  …\n}'}
               className='mono flex-1 min-h-0 resize-none bg-black/25 mx-3 mb-3 rounded-xl p-3 text-[12px] leading-5 outline-none focus:ring-1 focus:ring-sky-400/60 whitespace-pre' />
             {diag.length > 0 && <ul dir='ltr' className='mono text-xs max-h-32 overflow-auto px-3 pb-3 text-amber-200/90 space-y-0.5'>{diag.map((d, i) => <li key={i}>{d}</li>)}</ul>}
+            <Footer />
           </aside>
         )}
 
