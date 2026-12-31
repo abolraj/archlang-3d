@@ -380,19 +380,26 @@ export function createViewer(el: HTMLElement, ev: Events) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
   const pick = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera)
-    const vis = floors.filter(f => f.group.visible)
-    const cur = vis.find(f => f.idx === hover)
-    if (cur && ray.intersectObjects(cur.meshes, false).length) return hover // sticky: ghost floors never steal the ray
-    let best: { i: number; d: number } | null = null
-    for (const f of vis) { const h = ray.intersectObjects(f.meshes, false)[0]; if (h && (!best || h.distance < best.d)) best = { i: f.idx, d: h.distance } }
-    return best?.i ?? null
+    // Each floor is one solid storey-high volume: the front-most one under the pointer wins.
+    // No dependence on the previous hover, windows, gaps or stairs.
+    let best: number | null = null, near = Infinity
+    const volume = new THREE.Box3(), hit = new THREE.Vector3()
+    for (const f of floors) {
+      if (!f.group.visible) continue
+      const { x0, y0, x1, y1 } = f.plan.bounds, base = f.plan.level * FH
+      volume.min.set(x0, base, y0); volume.max.set(x1, base + FH, y1)
+      if (!ray.ray.intersectBox(volume, hit)) continue
+      const d = hit.distanceTo(ray.ray.origin)
+      if (d < near) { near = d; best = f.idx }
+    }
+    return best
   }
   const cv = renderer.domElement; let down: [number, number] | null = null
   cv.addEventListener('pointermove', e => { if (e.buttons || mode !== 'building') return; const i = pick(e); if (i !== hover) highlight(i) })
   cv.addEventListener('pointerleave', () => { if (hover != null) highlight(null) })
   cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY] })
   cv.addEventListener('pointerup', e => {
-    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && mode === 'building') { const i = pick(e); if (i != null) ev.onPick?.(i) }
+    if (e.button === 0 && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && mode === 'building') { const i = pick(e); if (i != null) ev.onPick?.(i) }
     down = null
   })
 
