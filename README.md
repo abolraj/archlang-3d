@@ -90,14 +90,6 @@ The complete syntax reference lives in [`src/lib/agent-guide.md`](src/lib/agent-
 
 ---
 
-## 🌐 Deploying to GitHub Pages
-
-1. Set `base: './'` in `vite.config.ts`.
-2. Run `pnpm build`.
-3. Publish the `dist` folder.
-
----
-
 ## 🧰 Tech stack
 
 [React](https://react.dev/) ⚛️ · [TypeScript](https://www.typescriptlang.org/) 🔷 · [Vite](https://vitejs.dev/) ⚡ · [Tailwind CSS](https://tailwindcss.com/) 🎨 · [three.js](https://threejs.org/) 🧊 · [Lucide](https://lucide.dev/) 🎯 icons
