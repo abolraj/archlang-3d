@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Box, Braces, Building2, Code, Download, FileImage, Files, Globe, Image as ImageIcon, Layers, Loader, Maximize, Minimize, RotateCcw, Ruler, Sheet, X } from 'lucide-react'
 import { Bot, Check } from 'lucide-react'
 import GUIDE from './lib/agent-guide.md?raw'
+import { LANGS, initialLang, setLang, t, type Lang } from './lib/i18n'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
 import { download, downloadURL, appToHTML, plansToDrawings, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
 
 const Btn = ({ on, off, title, onClick, children }: { on?: boolean; off?: boolean; title?: string; onClick: () => void; children: ReactNode }) => (
-  <button type='button' title={title} aria-label={title} disabled={off} onClick={onClick} aria-pressed={on}
+  <button type='button' title={title && t(title)} aria-label={title && t(title)} disabled={off} onClick={onClick} aria-pressed={on}
     className={`h-9 min-w-9 px-2.5 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm whitespace-nowrap transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${on ? 'bg-sky-400 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-white/10'}`}>
     {children}
   </button>
@@ -19,14 +20,14 @@ const Group = ({ children }: { children: ReactNode }) => <div className='flex it
 const Table = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => (
   <div className='overflow-x-auto'>
     <table className='mono w-full text-[11px] leading-5'>
-      <thead><tr>{head.map(h => <th key={h} className='text-left font-medium text-slate-400 pr-3 whitespace-nowrap'>{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i} className='border-t border-white/5 hover:bg-white/5'>{r.map((c, j) => <td key={j} className='pr-3 whitespace-nowrap'>{c}</td>)}</tr>)}</tbody>
+      <thead><tr>{head.map(h => <th key={h} className='text-start font-medium text-slate-400 pe-3 whitespace-nowrap'>{t(h)}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i} className='border-t border-white/5 hover:bg-white/5'>{r.map((c, j) => <td key={j} dir='ltr' className='pe-3 whitespace-nowrap rtl:text-right'>{c}</td>)}</tr>)}</tbody>
     </table>
   </div>
 )
 
 const Sec = ({ title, children }: { title: string; children: ReactNode }) => (
-  <details open className='px-4 py-3 border-b border-white/10'><summary className='text-xs text-sky-300 cursor-pointer select-none mb-2'>{title}</summary>{children}</details>
+  <details open className='px-4 py-3 border-b border-white/10'><summary className='text-xs text-sky-300 cursor-pointer select-none mb-2'>{t(title)}</summary>{children}</details>
 )
 
 function Engineer({ p }: { p: Plan }) {
@@ -39,8 +40,8 @@ function Engineer({ p }: { p: Plan }) {
   ]
   return (
     <>
-      <Sec title={`Level ${p.level} · ${p.name}`}>
-        <dl className='mono text-[11px] leading-5 grid grid-cols-[auto_1fr] gap-x-3'>{kv.map(([k, v]) => <div key={k} className='contents'><dt className='text-slate-400'>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <Sec title={`${t('Level')} ${p.level} · ${p.name}`}>
+        <dl className='mono text-[11px] leading-5 grid grid-cols-[auto_1fr] gap-x-3'>{kv.map(([k, v]) => <div key={k} className='contents'><dt className='text-slate-400'>{t(k)}</dt><dd dir='ltr' className='rtl:text-right'>{v}</dd></div>)}</dl>
       </Sec>
       <Sec title='Rooms'><Table head={['id', 'size', 'area m²']} rows={p.rooms.map(r => [r.id, `${num(r.w, u)}×${num(r.d, u)}`, (r.w * r.d).toFixed(2)])} /></Sec>
       <Sec title='Walls'><Table head={['id', 'kind', 't', 'h', 'length']} rows={p.walls.map(w => [w.id, w.kind, num(w.t, u), num(w.h, u), num(w.segs.reduce((a, s) => a + s.len, 0), u)])} /></Sec>
@@ -62,6 +63,13 @@ export default function App() {
   const { plans, diag } = useMemo(() => { try { return parseArch(ds) } catch (e) { return { plans: [] as Plan[], diag: [`Parse failed: ${(e as Error).message}`] } } }, [ds])
   const [mode, setMode] = useState<Mode>('building'), [sel, setSel] = useState(0), [hover, setHover] = useState<number | null>(null), [eng, setEng] = useState(false)
   const [code, setCode] = useState(() => !SHARED && window.innerWidth >= 1024), [full, setFull] = useState(false), [menu, setMenu] = useState(false)
+  const [lang, setLanguage] = useState<Lang>(initialLang)
+  setLang(lang)
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.documentElement.dir = lang === 'fa' || lang === 'ar' ? 'rtl' : 'ltr'
+    try { localStorage.setItem('lang', lang) } catch { /* storage blocked */ }
+  }, [lang])
   const [copied, setCopied] = useState(false)
   const copyGuide = async () => {
     try { await navigator.clipboard.writeText(GUIDE); setCopied(true); setTimeout(() => setCopied(false), 2000) }
@@ -93,7 +101,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('textarea, input')) return
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('textarea, input, select')) return
       const k = e.key.toLowerCase()
       if (k === 'f') toggleFull()
       else if (k === 'escape') { setMenu(false); if (full) toggleFull() }
@@ -144,7 +152,7 @@ export default function App() {
     <Group>
       {plans.map((p, i) => (
         <div key={i} onMouseEnter={() => v.current?.highlight(i)} onMouseLeave={() => v.current?.highlight(null)}>
-          <Btn on={emode === 'floor' ? i === cur : i === hover} title={`Level ${p.level}: ${p.name} (arrow up / down)`} onClick={() => pickFloor(i)}>
+          <Btn on={emode === 'floor' ? i === cur : i === hover} title={`${t('Level')} ${p.level}: ${p.name} (↑ / ↓)`} onClick={() => pickFloor(i)}>
             <span className='mono'>{p.level}</span><span className='hidden xl:inline ml-1.5'>{p.name}</span>
           </Btn>
         </div>
@@ -156,13 +164,13 @@ export default function App() {
     <div className='h-dvh flex flex-col overflow-hidden'>
       {!full && (
         <header className='relative z-30 flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-900 border-b border-white/10'>
-          <h1 className='text-base font-semibold tracking-tight mr-2'>ArchLang <span className='text-sky-400'>3D</span></h1>
+          <h1 dir='ltr' className='text-base font-semibold tracking-tight me-2'>ArchLang <span className='text-sky-400'>3D</span></h1>
           {!SHARED && <Btn on={code} title='Show or hide the code editor (C)' onClick={() => { if (!code && window.innerWidth < 768) setEng(false); setCode(!code) }}>
             <Code size={18} />{diag.length > 0 && <span className='ml-1.5 rounded-full bg-amber-300 text-slate-950 text-[10px] px-1.5'>{diag.length}</span>}
           </Btn>}
           {viewSwitch}
           {floorPicker}
-          <div className='ml-auto flex items-center gap-1'>
+          <div className='ms-auto flex items-center gap-1'>
             <Btn on={eng} title='Dimensions and schedules (E)' onClick={() => { if (!eng && window.innerWidth < 768) setCode(false); setEng(!eng) }}><Ruler size={18} /></Btn>
             <Btn title='Reset camera (R)' onClick={() => v.current?.resetView()}><RotateCcw size={18} /></Btn>
             <div className={SHARED ? 'hidden' : 'relative'}>
@@ -170,17 +178,20 @@ export default function App() {
               {menu && (
                 <>
                   <div className='fixed inset-0 z-20' onClick={() => setMenu(false)} />
-                  <div className='absolute right-0 top-11 z-30 w-56 rounded-xl bg-slate-800 border border-white/10 shadow-2xl p-1'>
+                  <div className='absolute end-0 top-11 z-30 w-56 rounded-xl bg-slate-800 border border-white/10 shadow-2xl p-1'>
                     {exports.map(([label, hint, run], i) => (
-                      <button key={label} type='button' onClick={() => { setMenu(false); run() }} className='w-full flex items-center gap-3 text-left px-3 py-1.5 rounded-lg hover:bg-white/10'>
+                      <button key={label} type='button' onClick={() => { setMenu(false); run() }} className='w-full flex items-center gap-3 text-start px-3 py-1.5 rounded-lg hover:bg-white/10'>
                         <span className='text-sky-300'>{EXPORT_ICONS[i]}</span>
-                        <span><span className='block text-sm'>{label}</span><span className='block text-[11px] text-slate-400'>{hint}</span></span>
+                        <span><span className='block text-sm'>{t(label)}</span><span className='block text-[11px] text-slate-400'>{t(hint)}</span></span>
                       </button>
                     ))}
                   </div>
                 </>
               )}
             </div>
+            <select value={lang} onChange={e => setLanguage(e.target.value as Lang)} title={t('Language')} aria-label={t('Language')} className='h-9 rounded-lg bg-slate-800 px-1.5 text-sm text-slate-200'>
+              {LANGS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
             <Btn title='Full screen (F)' onClick={toggleFull}><Maximize size={18} /></Btn>
           </div>
         </header>
@@ -188,50 +199,50 @@ export default function App() {
 
       <div className='relative flex-1 min-h-0 flex'>
         {code && !full && (
-          <aside className='absolute inset-y-0 left-0 z-20 w-[min(380px,90vw)] md:static md:shrink-0 flex flex-col bg-slate-900 border-r border-white/10'>
+          <aside className='absolute inset-y-0 start-0 z-20 w-[min(380px,90vw)] md:static md:shrink-0 flex flex-col bg-slate-900 border-e border-white/10'>
             <div className='flex items-center justify-between px-3 py-2 text-xs'>
               <span className={plans.length ? 'text-emerald-300' : 'text-amber-300'}>
-                {plans.length ? `${plans.length} floor${multi ? 's' : ''} · ${height.toFixed(1)} m tall` : 'No floors found'}
+                {plans.length ? `${t('Floors')}: ${plans.length} · ${t('Height')}: ${height.toFixed(1)} m` : t('No floors found')}
               </span>
               <span className='flex gap-3'>
-                <button type='button' onClick={() => setSrc(SAMPLE)} className='text-slate-400 hover:text-sky-300'>Load sample</button>
-                <button type='button' onClick={() => setCode(false)} className='text-slate-400 hover:text-white' aria-label='Close editor'><X size={14} /></button>
+                <button type='button' onClick={() => setSrc(SAMPLE)} className='text-slate-400 hover:text-sky-300'>{t('Load sample')}</button>
+                <button type='button' onClick={() => setCode(false)} className='text-slate-400 hover:text-white' aria-label={t('Close editor')}><X size={14} /></button>
               </span>
             </div>
-            <button type='button' onClick={() => void copyGuide()} title='Paste this into an AI agent, then describe your building' className='mx-3 mb-2 flex items-center justify-center gap-2 rounded-lg border border-sky-400/40 px-3 py-2 text-sm text-sky-300 hover:bg-sky-400/10'>
+            <button type='button' onClick={() => void copyGuide()} title={t('Paste this into an AI agent, then describe your building')} className='mx-3 mb-2 flex items-center justify-center gap-2 rounded-lg border border-sky-400/40 px-3 py-2 text-sm text-sky-300 hover:bg-sky-400/10'>
               {copied ? <Check size={16} /> : <Bot size={16} />}
-              <span aria-live='polite'>{copied ? 'Copied! Paste it into your AI agent' : 'Copy guide for AI agents'}</span>
+              <span aria-live='polite'>{t(copied ? 'Copied! Paste it into your AI agent' : 'Copy guide for AI agents')}</span>
             </button>
-            <textarea value={src} onChange={e => setSrc(e.target.value)} spellCheck={false} aria-label='ArchLang source' placeholder={'plan "0:Ground" {\n  …\n}'}
+            <textarea value={src} onChange={e => setSrc(e.target.value)} spellCheck={false} dir='ltr' aria-label={t('ArchLang source')} placeholder={'plan "0:Ground" {\n  …\n}'}
               className='mono flex-1 min-h-0 resize-none bg-black/25 mx-3 mb-3 rounded-xl p-3 text-[12px] leading-5 outline-none focus:ring-1 focus:ring-sky-400/60 whitespace-pre' />
-            {diag.length > 0 && <ul className='mono text-xs max-h-32 overflow-auto px-3 pb-3 text-amber-200/90 space-y-0.5'>{diag.map((d, i) => <li key={i}>{d}</li>)}</ul>}
+            {diag.length > 0 && <ul dir='ltr' className='mono text-xs max-h-32 overflow-auto px-3 pb-3 text-amber-200/90 space-y-0.5'>{diag.map((d, i) => <li key={i}>{d}</li>)}</ul>}
           </aside>
         )}
 
         <main className='relative flex-1 min-w-0'>
           <div ref={host} className='absolute inset-0 touch-none' />
-          {!plans.length && <div className='absolute inset-0 grid place-items-center p-6 text-center text-slate-400 text-sm pointer-events-none'>Add a plan block in the code editor, or load the sample.</div>}
+          {!plans.length && <div className='absolute inset-0 grid place-items-center p-6 text-center text-slate-400 text-sm pointer-events-none'>{t('Add a plan block in the code editor, or load the sample.')}</div>}
           {full && (
             <div className='absolute top-3 left-3 right-3 flex flex-wrap items-center gap-2'>
               <div className='glass rounded-xl'>{viewSwitch}</div>
               {floorPicker && <div className='glass rounded-xl max-w-full'>{floorPicker}</div>}
-              <div className='glass rounded-xl ml-auto'><Btn title='Exit full screen (Esc)' onClick={toggleFull}><Minimize size={18} /></Btn></div>
+              <div className='glass rounded-xl ms-auto'><Btn title='Exit full screen (Esc)' onClick={toggleFull}><Minimize size={18} /></Btn></div>
             </div>
           )}
           {err && (
             <div role='alert' className='absolute bottom-12 left-3 glass rounded-xl px-3 py-2 text-xs text-rose-300 max-w-72'>
-              {err} <button type='button' onClick={() => setErr(null)} className='ml-2 text-slate-400 hover:text-white' aria-label='Dismiss'><X size={14} className='inline' /></button>
+              {err} <button type='button' onClick={() => setErr(null)} className='ml-2 text-slate-400 hover:text-white' aria-label={t('Dismiss')}><X size={14} className='inline' /></button>
             </div>
           )}
           <p className='hidden md:block absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-slate-400 glass rounded-full px-4 py-1.5 pointer-events-none'>
-            Drag to orbit · right-drag to pan · scroll to zoom · F full screen{emode === 'building' ? ' · click a floor to open it' : ''}
+            {t('Drag to orbit · right-drag to pan · scroll to zoom · F full screen')}{emode === 'building' ? ` · ${t('click a floor to open it')}` : ''}
           </p>
         </main>
 
         {eng && !full && (
-          <aside className='absolute inset-y-0 right-0 z-10 w-[min(360px,90vw)] lg:static lg:shrink-0 overflow-auto bg-slate-900 border-l border-white/10'>
-            <button type='button' onClick={() => setEng(false)} aria-label='Close engineer panel' className='sticky top-2 float-right mr-2 mt-2 rounded-lg bg-slate-800 p-2 text-slate-300'><X size={16} /></button>
-            {curPlan ? <Engineer p={curPlan} /> : <p className='p-4 text-sm text-slate-400'>Engineer mode needs at least one floor.</p>}
+          <aside className='absolute inset-y-0 end-0 z-10 w-[min(360px,90vw)] lg:static lg:shrink-0 overflow-auto bg-slate-900 border-s border-white/10'>
+            <button type='button' onClick={() => setEng(false)} aria-label={t('Close engineer panel')} className='sticky top-2 float-end me-2 mt-2 rounded-lg bg-slate-800 p-2 text-slate-300'><X size={16} /></button>
+            {curPlan ? <Engineer p={curPlan} /> : <p className='p-4 text-sm text-slate-400'>{t('Engineer mode needs at least one floor.')}</p>}
           </aside>
         )}
       </div>
