@@ -291,6 +291,92 @@ show('0')
 </script></body></html>`
 }
 
+/** Engineering drawing set: one A3 sheet per floor, true to scale when printed at 100 %. */
+export function plansToDrawings(plans: Plan[]): string {
+  const f = (n: number) => n.toFixed(2)
+  const line = (a: number, b: number, c: number, d: number, w = 0.18, extra = '') => `<line x1='${f(a)}' y1='${f(b)}' x2='${f(c)}' y2='${f(d)}' stroke='#111' stroke-width='${w}' ${extra}/>`
+  const text = (x: number, y: number, s: string, size = 2.5, extra = '') => `<text x='${f(x)}' y='${f(y)}' font-size='${size}' fill='#111' text-anchor='middle' ${extra}>${esc(s)}</text>`
+  const uniq = (a: number[]) => [...new Set(a.map(v => +v.toFixed(3)))].sort((m, n) => m - n)
+  const table = (y: number, title: string, head: string[], widths: number[], rows: string[][], rh: number) => {
+    let out = text(290, y, title, 3.5, `font-weight='bold' style='text-anchor:start'`)
+    ;[head, ...rows].forEach((r, i) => {
+      const top = y + 2 + i * rh
+      let x = 290
+      r.forEach((c, j) => { out += text(x + 1, top + rh * 0.72, c, Math.min(2.6, rh * 0.62), `style='text-anchor:start'${i ? '' : ` font-weight='bold'`}`); x += widths[j] })
+      out += line(290, top + rh, 405, top + rh, 0.12)
+    })
+    return out
+  }
+  const date = new Date().toISOString().slice(0, 10)
+
+  const sheets = plans.map((p, n) => {
+    const { x0, y0, x1, y1 } = p.bounds, W = x1 - x0, D = y1 - y0, u = p.unit
+    const scale = [50, 75, 100, 150, 200, 250, 500].find(k => (W + 1.6) * 1000 / k <= 220 && (D + 1.6) * 1000 / k <= 230) ?? 1000
+    const s = 1000 / scale, w = (W + 1.6) * s, h = (D + 1.6) * s
+    const ox = 45 + (220 - w) / 2, oy = 30 + (230 - h) / 2
+    const X = (v: number) => ox + (v - x0 + 0.8) * s, Y = (v: number) => oy + (y1 - v + 0.8) * s
+    const segs = p.walls.flatMap(wl => wl.segs)
+    const xs = uniq(segs.filter(g => Math.abs(g.a.x - g.b.x) < 1e-4).map(g => g.a.x))
+    const ys = uniq(segs.filter(g => Math.abs(g.a.y - g.b.y) < 1e-4).map(g => g.a.y))
+    const plan = planToSVG(p).replace(/^[\s\S]*?<\/desc>/, '').replace(/<\/svg>\s*$/, '')
+    let o = `<g transform='translate(${f(ox)} ${f(oy)}) scale(${f(s)})'>${plan}</g>`
+
+    // axis grid with bubbles
+    const dash = `stroke-dasharray='4 1 1 1' opacity='0.45'`
+    const bubble = (x: number, y: number, t: string) => `<circle cx='${f(x)}' cy='${f(y)}' r='3.5' fill='#fff' stroke='#111' stroke-width='0.25'/>` + text(x, y + 1.1, t, 3)
+    xs.forEach((v, i) => { o += line(X(v), oy - 4.5, X(v), oy + h, 0.15, dash) + bubble(X(v), oy - 8, String.fromCharCode(65 + i)) })
+    ys.forEach((v, i) => { o += line(ox, Y(v), ox + w + 4.5, Y(v), 0.15, dash) + bubble(ox + w + 8, Y(v), String(i + 1)) })
+
+    // dimension chains: between axes, then overall
+    const across = (pts: number[], y: number) => {
+      pts.forEach((v, i) => {
+        o += line(X(v) - 1, y + 1, X(v) + 1, y - 1, 0.35)
+        if (i) o += line(X(pts[i - 1]), y, X(v), y) + text((X(pts[i - 1]) + X(v)) / 2, y - 1, fmtNum(v - pts[i - 1], u))
+      })
+    }
+    const up = (pts: number[], x: number) => {
+      pts.forEach((v, i) => {
+        o += line(x - 1, Y(v) + 1, x + 1, Y(v) - 1, 0.35)
+        if (!i) return
+        const my = (Y(pts[i - 1]) + Y(v)) / 2
+        o += line(x, Y(pts[i - 1]), x, Y(v)) + text(x - 1, my, fmtNum(v - pts[i - 1], u), 2.5, `transform='rotate(-90 ${f(x - 1)} ${f(my)})'`)
+      })
+    }
+    across(xs, oy + h + 5); across([x0, x1], oy + h + 12)
+    up(ys, ox - 5); up([y0, y1], ox - 13)
+
+    // opening tags and schedule rows
+    const rows: string[][] = []
+    let doors = 0, windows = 0
+    for (const wl of p.walls) for (const g of wl.segs) for (const op of g.ops) {
+      const dx = (g.b.x - g.a.x) / g.len, dy = (g.b.y - g.a.y) / g.len
+      const tag = op.kind === 'door' ? `D${++doors}` : `W${++windows}`
+      const tx = X(g.a.x + dx * op.c - dy * 0.38), ty = Y(g.a.y + dy * op.c + dx * 0.38)
+      o += `<rect x='${f(tx - 3.2)}' y='${f(ty - 2)}' width='6.4' height='4' rx='${op.kind === 'door' ? 2 : 0}' fill='#fff' stroke='#111' stroke-width='0.2'/>` + text(tx, ty + 0.9, tag, 2.3)
+      rows.push([tag, op.style, fmtNum(op.w, u), fmtNum(op.h, u), fmtNum(op.sill, u)])
+    }
+    rows.sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+    const rooms = p.rooms.map(r => [r.label, `${fmtNum(r.w, u)} x ${fmtNum(r.d, u)}`, (r.w * r.d).toFixed(2)])
+    const rh = Math.min(5, 200 / (rows.length + rooms.length + 6))
+    o += table(18, `Openings (${u})`, ['Tag', 'Type', 'Width', 'Height', 'Sill'], [14, 35, 22, 22, 22], rows, rh)
+    o += table(18 + (rows.length + 3) * rh + 4, 'Rooms (axis sizes)', ['Room', `Size (${u})`, 'Area m²'], [62, 33, 20], rooms, rh)
+
+    // north arrow, scale bar, frame and title block
+    o += `<path d='M22 16 L26 28 L22 25 L18 28 Z' fill='#111'/>` + text(22, 33, 'N', 4)
+    for (let i = 0; i < 5; i++) o += `<rect x='${f(20 + i * s)}' y='278' width='${f(s)}' height='2' fill='${i % 2 ? '#fff' : '#111'}' stroke='#111' stroke-width='0.2'/>`
+    for (let i = 0; i <= 5; i++) o += text(20 + i * s, 284, `${i}${i === 5 ? ' m' : ''}`)
+    o += `<rect x='10' y='10' width='400' height='277' fill='none' stroke='#111' stroke-width='0.7'/>` + line(285, 10, 285, 287, 0.5) + line(285, 240, 410, 240, 0.5)
+    o += text(347.5, 250, `Level ${p.level} floor plan: ${p.name}`, 5, `font-weight='bold'`)
+    o += text(347.5, 259, `Scale 1:${scale} at A3 · Units ${u} · Date ${date}`, 3)
+    o += text(347.5, 267, `Gross area ${metrics(p).gross.toFixed(2)} m²`, 3)
+    o += text(347.5, 275, `Sheet A-${101 + n} (${n + 1} of ${plans.length})`, 4)
+    o += text(347.5, 283, 'Generated by ArchLang 3D · not for construction', 2.5)
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 297' font-family='Arial, sans-serif'>${o}</svg>`
+  }).join('')
+
+  return `<!doctype html><html><head><meta charset='utf-8'><title>Engineering drawings</title><style>@page{size:A3 landscape;margin:0}body{margin:0;background:#555}svg{display:block;width:100%;max-width:420mm;height:auto;margin:12px auto;background:#fff}button{position:fixed;right:16px;top:16px;padding:10px 16px}@media print{body{background:#fff}button{display:none}svg{width:420mm;height:296mm;margin:0;break-after:page}}</style></head><body><button onclick='print()'>Print / Save as PDF</button>${sheets}</body></html>`
+}
+
 export function sanitize(s: string): string {
   return s.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'plan'
 }
