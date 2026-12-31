@@ -30,7 +30,7 @@ const l0 = `plan "0:Parking" {
   door id=d_lift_g on w_park at 6000 width 900 hinge near start swing into r_lift
   door id=d_lift on w_hall_s at 1000 width 900 hinge near start swing into r_lift
   door id=d_tech on w_hall_s at 3000 width 900 hinge near start swing into r_tech
-  door id=d_stair on w_stair at 1000 width 900 hinge near start swing into r_stair
+  door id=d_stair on w_stair at 600 width 900 hinge near start swing into r_stair
   window on w_street at 11000 width 2200
   window on w_street at 13700 width 2000
   window on w_back at 3750 width 2000
@@ -65,7 +65,7 @@ const l1 = `plan "1:Apartment" {
   door id=d_bath on w_bath at 2000 width 800 hinge near start swing into r_bath
   door id=d_lift on w_hall_s at 1000 width 900 hinge near start swing into r_lift
   door id=d_tech on w_hall_s at 3000 width 900 hinge near start swing into r_tech
-  door id=d_stair on w_stair at 1000 width 900 hinge near start swing into r_stair
+  door id=d_stair on w_stair at 600 width 900 hinge near start swing into r_stair
   # whole street side is glass
   window on w_street at 1250  width 2300
   window on w_street at 3750  width 2300

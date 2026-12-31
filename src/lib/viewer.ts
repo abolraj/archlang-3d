@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { FH, type Furn, type Op, type Plan, type Room, type Wall } from './archlang'
+import { FH, innerRect, type Bounds, type Furn, type Op, type Plan, type Room, type Wall } from './archlang'
 
 export type Mode = 'building' | 'floor'
 export interface Events { onHover?: (i: number | null) => void; onPick?: (i: number) => void }
@@ -83,10 +83,6 @@ function furn(f: Furn, m: M) {
     case 'table':
       b(w, 0.05, d, 0, 0.7, 0, m.wood)
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b(0.06, 0.7, 0.06, sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), m.dark); break
-    case 'stairs': {
-      const n = 16, sd = d / n
-      for (let i = 0; i < n; i++) b(w, ((i + 1) * h) / n, sd, 0, 0, -d / 2 + (i + 0.5) * sd, i % 2 ? m.stone : m.white); break
-    }
     case 'elevator': b(w, h, d, 0, 0, 0, m.metal); b(w * 0.5, 2.1, 0.02, 0, 0, d / 2 + 0.005, m.dark); break
     case 'wc': b(w, 0.25, d * 0.6, 0, 0, d * 0.2, m.white); b(w, 0.4, d * 0.25, 0, 0, -d * 0.375, m.white); break
     case 'shower':
@@ -104,6 +100,130 @@ function furn(f: Furn, m: M) {
   return g
 }
 
+// Alternating stairs: one flight per storey, switching halves, with a turning landing at both ends.
+const RISERS = 9 // per flight: two flights = 18 risers of 167 mm per 3 m storey
+const stairsOf = (p?: Plan) => p?.furn.filter(f => f.kind === 'stairs') ?? []
+const planAt = (plans: Plan[], level: number) => plans.find(p => p.level === level && stairsOf(p).length)
+
+const roomAt = (p: Plan, f: Furn) => p.rooms.find(r => f.x + f.w / 2 >= r.x && f.x + f.w / 2 <= r.x + r.w && f.y + f.d / 2 >= r.y && f.y + f.d / 2 <= r.y + r.d)
+
+/** Doors on the stair room walls: extent along the run axis (lo, hi) and position across it (v). */
+function stairDoors(p: Plan, f: Furn, alongY: boolean) {
+  const r = roomAt(p, f), out: { lo: number; hi: number; v: number }[] = []
+  if (!r) return out
+  for (const w of p.walls) for (const s of w.segs) for (const o of s.ops) {
+    if (o.kind !== 'door') continue
+    const dx = (s.b.x - s.a.x) / s.len, dy = (s.b.y - s.a.y) / s.len
+    const x = s.a.x + dx * o.c, y = s.a.y + dy * o.c
+    if (x < r.x - 0.01 || x > r.x + r.w + 0.01 || y < r.y - 0.01 || y > r.y + r.d + 0.01) continue
+    const u = alongY ? y : x, half = (Math.abs(alongY ? dy : dx) * o.w) / 2
+    out.push({ lo: u - half, hi: u + half, v: alongY ? x : y })
+  }
+  return out
+}
+
+/** Shared by all floors so flights stack. d = distance from the door end of the room. */
+function layout(p: Plan, f: Furn, plans: Plan[]) {
+  const room = roomAt(p, f)
+  const R = room ? innerRect(p, room) : { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d }
+  const alongY = R.y1 - R.y0 >= R.x1 - R.x0
+  const [u0, u1, v0, v1] = alongY ? [R.y0, R.y1, R.x0, R.x1] : [R.x0, R.x1, R.y0, R.y1]
+  const doors = plans.flatMap(q => stairsOf(q).flatMap(s => stairDoors(q, s, alongY)))
+  const avg = (k: 'lo' | 'v', none: number) => (doors.length ? doors.reduce((a, d) => a + d[k], 0) / doors.length : none)
+  const flip = avg('lo', u0) > (u0 + u1) / 2, doorLow = avg('v', v0) < (v0 + v1) / 2
+  const len = u1 - u0, mid = Math.min(1, len * 0.3)
+  const reach = Math.max(0.9, ...doors.map(d => (flip ? u1 - d.lo : d.hi - u0) + 0.05))
+  const front = Math.min(reach, len - mid - 1.2) // floor landing covers the doors
+  const run = len - front - mid, fw = Math.min(mid, (v1 - v0 - 0.1) / 2)
+  const pt = (d: number, v: number, y: number) => {
+    const u = flip ? u1 - d : u0 + d
+    return alongY ? new THREE.Vector3(v, y, u) : new THREE.Vector3(u, y, v)
+  }
+  return { len, front, run, v0, v1, fw, doorLow, alongY, pt }
+}
+
+/** Openings to cut in this floor so the flight from below can arrive. */
+function stairHoles(p: Plan, plans: Plan[]): Bounds[] {
+  const below = planAt(plans, p.level - 1)
+  return stairsOf(below).map(f => {
+    const L = layout(below!, f, plans), a = L.pt(L.front, L.v0, 0), b = L.pt(L.len, L.v1, 0)
+    return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.z, b.z), y1: Math.max(a.z, b.z) }
+  })
+}
+
+/** Rectangle minus holes, as a list of smaller rectangles. */
+function subtract(outer: Bounds, holes: Bounds[]): Bounds[] {
+  return holes.reduce((rects, h) => rects.flatMap(a => {
+    const x0 = Math.max(a.x0, h.x0), x1 = Math.min(a.x1, h.x1), y0 = Math.max(a.y0, h.y0), y1 = Math.min(a.y1, h.y1)
+    if (x0 >= x1 || y0 >= y1) return [a]
+    return [
+      { x0: a.x0, y0: a.y0, x1: a.x1, y1: y0 }, { x0: a.x0, y0: y1, x1: a.x1, y1: a.y1 },
+      { x0: a.x0, y0, x1: x0, y1 }, { x0: x1, y0, x1: a.x1, y1 },
+    ].filter(r => r.x1 - r.x0 > 1e-3 && r.y1 - r.y0 > 1e-3)
+  }), [outer])
+}
+
+/** Handrail from a to b (points at walking surface) with posts. */
+function rail(g: THREE.Group, a: THREE.Vector3, b: THREE.Vector3, mt: THREE.Material) {
+  const H = 0.95, dir = b.clone().sub(a), mid = a.clone().lerp(b, 0.5)
+  const bar = box(g, 0.05, 0.05, dir.length(), mid.x, mid.y + H, mid.z, mt)
+  bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize())
+  for (let i = 0; i <= 4; i++) { const q = a.clone().lerp(b, i / 4); box(g, 0.04, H, 0.04, q.x, q.y, q.z, mt) }
+}
+
+function planter(g: THREE.Group, at: THREE.Vector3, alongY: boolean, pot: THREE.Material) {
+  const P = new THREE.Group(); P.position.copy(at); P.rotation.y = alongY ? 0 : PI / 2; g.add(P)
+  const leaf = std('#4d8b55'), blooms = ['#e86a92', '#f4c542', '#f1f1ee'].map(c => std(c))
+  box(P, 0.9, 0.35, 0.35, 0, 0, 0, pot)
+  const ball = (r: number, x: number, y: number, z: number, mt: THREE.Material) => {
+    const k = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mt); k.position.set(x, y, z); k.castShadow = true; P.add(k)
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = -0.34 + i * 0.17
+    ball(0.13, x, 0.42, 0, leaf); ball(0.05, x, 0.56, i % 2 ? 0.05 : -0.05, blooms[i % 3])
+  }
+}
+
+function buildStairs(g: THREE.Group, p: Plan, plans: Plan[], m: M) {
+  const above = planAt(plans, p.level + 1), below = planAt(plans, p.level - 1)
+
+  const rise = FH / (RISERS * 2), half = SL + FH / 2
+
+  if (above) for (const f of stairsOf(p)) {
+    const L = layout(p, f, plans), t = L.run / (RISERS - 1), end = L.front + L.run
+    const lowIn = L.v0 + L.fw, highIn = L.v1 - L.fw
+    const slab = (d0: number, d1: number, va: number, vb: number, ya: number, yb: number, mt: THREE.Material) => {
+      const a = L.pt(d0, va, ya), b = L.pt(d1, vb, yb)
+      box(g, Math.abs(a.x - b.x), yb - ya, Math.abs(a.z - b.z), (a.x + b.x) / 2, ya, (a.z + b.z) / 2, mt)
+    }
+    const step = (d0: number, va: number, vb: number, top: number) => {
+      slab(d0, d0 + t, va, vb, Math.max(SL, top - rise - 0.12), top - 0.03, m.stone)
+      slab(d0, d0 + t, va, vb, top - 0.03, top, m.white)
+    }
+    for (let i = 1; i < RISERS; i++) {
+      step(L.front + (i - 1) * t, highIn, L.v1, SL + i * rise) // flight 1: away from the door
+      step(end - i * t, L.v0, lowIn, half + i * rise) // flight 2: back to the next floor
+    }
+    slab(end, L.len, L.v0, L.v1, half - 0.16, half, m.stone) // mid-landing for turning
+    rail(g, L.pt(L.front, highIn, SL + rise), L.pt(end, highIn, half), m.metal)
+    rail(g, L.pt(end, lowIn, half + rise), L.pt(L.front, lowIn, SL + FH), m.metal)
+    rail(g, L.pt(end, lowIn, half), L.pt(end, highIn, half), m.metal)
+  }
+
+  // guard rail at the edge of the stairwell
+  if (below) for (const f of stairsOf(below)) {
+    const L = layout(below, f, plans)
+    rail(g, L.pt(L.front, L.v0 + L.fw, SL), L.pt(L.front, above ? L.v1 - L.fw : L.v1, SL), m.metal)
+  }
+
+  // flowers: under the mid-landing on the first floor, landing corner away from the door on the last
+  if (!above !== !below) for (const f of stairsOf(p)) {
+    const L = layout(p, f, plans)
+    const low = above ? L.doorLow : !L.doorLow
+    planter(g, L.pt(above ? L.len - 0.25 : 0.25, low ? L.v0 + 0.5 : L.v1 - 0.5, SL), L.alongY, m.wood)
+  }
+}
+
 interface Floor { idx: number; plan: Plan; group: THREE.Group; meshes: THREE.Mesh[]; mats: Set<THREE.Material>; box: THREE.Box3 }
 
 function dimLine(g: THREE.Group, m: M, ax: number, az: number, bx: number, bz: number, text: string) {
@@ -113,14 +233,19 @@ function dimLine(g: THREE.Group, m: M, ax: number, az: number, bx: number, bz: n
   const l = flat(text, 0.3, '#fbbf24', ang); l.position.set((ax + bx) / 2, y + 0.02, (az + bz) / 2 + (Math.abs(bx - ax) > Math.abs(bz - az) ? -0.3 : 0)); g.add(l)
 }
 
-function buildFloor(p: Plan, eng: boolean, idx: number): Floor {
+function buildFloor(p: Plan, eng: boolean, idx: number, plans: Plan[]): Floor {
   const m = mk(), g = new THREE.Group(); g.position.y = p.level * FH
   const { x0, y0, x1, y1 } = p.bounds
-  box(g, x1 - x0 + 0.16, SL, y1 - y0 + 0.16, (x0 + x1) / 2, 0, (y0 + y1) / 2, m.slab)
+  const holes = stairHoles(p, plans)
+  for (const a of subtract({ x0: x0 - 0.08, y0: y0 - 0.08, x1: x1 + 0.08, y1: y1 + 0.08 }, holes))
+    box(g, a.x1 - a.x0, SL, a.y1 - a.y0, (a.x0 + a.x1) / 2, 0, (a.y0 + a.y1) / 2, m.slab)
 
   for (const r of p.rooms) {
     const k = kindOf(r), cx = r.x + r.w / 2, cz = r.y + r.d / 2
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), m[k]); pl.rotation.x = -PI / 2; pl.position.set(cx, SL + 0.003, cz); pl.receiveShadow = true; g.add(pl)
+    for (const a of subtract({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d }, holes)) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(a.x1 - a.x0, a.y1 - a.y0), m[k])
+      pl.rotation.x = -PI / 2; pl.position.set((a.x0 + a.x1) / 2, SL + 0.003, (a.y0 + a.y1) / 2); pl.receiveShadow = true; g.add(pl)
+    }
     if (k === 'asphalt' && /park/i.test(r.label)) for (const s of [0.05, r.w - 0.05]) box(g, 0.08, 0.004, r.d - 0.2, r.x + s, SL + 0.003, cz, m.white)
     const L = flat(r.label, eng ? 0.32 : 0.28, '#f1f5f9'); L.position.set(cx, SL + 0.02, cz - (eng ? 0.22 : 0)); g.add(L)
     if (eng) { const D = flat(`${num(r.w, p.unit)} × ${num(r.d, p.unit)} ${p.unit} · ${(r.w * r.d).toFixed(1)} m²`, 0.2, '#7dd3fc'); D.position.set(cx, SL + 0.02, cz + 0.15); g.add(D) }
@@ -146,7 +271,8 @@ function buildFloor(p: Plan, eng: boolean, idx: number): Floor {
       if (eng) { const l = flat(fmt(s.len, p.unit), 0.2, '#e2e8f0', ang); l.position.set(s.a.x + (cs * s.len) / 2, SL + w.h + 0.02, s.a.y + (sn * s.len) / 2); g.add(l) }
     }
   }
-  p.furn.forEach(f => g.add(furn(f, m)))
+  p.furn.filter(f => f.kind !== 'stairs').forEach(f => g.add(furn(f, m)))
+  buildStairs(g, p, plans, m)
 
   if (eng) {
     const v: number[] = [], y = SL + 0.006
@@ -255,7 +381,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
   return {
     load(plans: Plan[], eng: boolean) {
       const first = !floors.length; clear()
-      floors = plans.map((p, i) => buildFloor(p, eng, i)); floors.forEach(f => world.add(f.group))
+      floors = plans.map((p, i) => buildFloor(p, eng, i, plans)); floors.forEach(f => world.add(f.group))
       if (!floors.length) return
       sel = Math.min(sel, floors.length - 1)
       const all = new THREE.Box3(); floors.forEach(f => all.union(f.box))
