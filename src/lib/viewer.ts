@@ -250,6 +250,63 @@ function merge(root: THREE.Group) {
   })
 }
 
+const mkSite = () => ({
+  apron: std('#8d8a80'), walk: std('#c9c4b8'), drive: std('#6f716f'), road: std('#2b2f36'), mark: std('#e8e4d8'),
+  trunk: std('#6b4a34'), leaf: std('#3f7a4a', { flatShading: true }), leaf2: std('#5d9457', { flatShading: true }),
+  bloom: std('#e58a9f', { flatShading: true }), pole: std('#20252d', { metalness: 0.6, roughness: 0.4 }),
+  lamp: std('#fff1c4', { emissive: '#ffd27a', emissiveIntensity: 1.6 }),
+})
+type SiteMats = ReturnType<typeof mkSite>
+
+/** Garden, paths, sidewalk and street around the ground floor. The side with the most door width faces the street. */
+function landscape(p: Plan, m: SiteMats) {
+  const { x0, y0, x1, y1 } = p.bounds, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2
+  const doors: { x: number; z: number; w: number; car: boolean; side: number }[] = [], score = [0, 0, 0, 0]
+  for (const wl of p.walls) if (wl.kind === 'exterior') for (const s of wl.segs) for (const o of s.ops) {
+    if (o.kind !== 'door') continue
+    const x = s.a.x + ((s.b.x - s.a.x) * o.c) / s.len, z = s.a.y + ((s.b.y - s.a.y) * o.c) / s.len
+    const gap = [y1 - z, x1 - x, z - y0, x - x0], side = gap.indexOf(Math.min(...gap))
+    doors.push({ x, z, w: o.w, car: o.style === 'sliding', side }); score[side] += o.w
+  }
+  const front = score.indexOf(Math.max(...score)), a = (front * PI) / 2
+  const hw = (front % 2 ? y1 - y0 : x1 - x0) / 2, hd = (front % 2 ? x1 - x0 : y1 - y0) / 2
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = a
+  const flat = (w: number, h: number, d: number, x: number, z: number, mt: THREE.Material) => box(g, w, h, d, x, 0, z, mt)
+  const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, mt: THREE.Material) => {
+    const k = new THREE.Mesh(geo, mt); k.position.set(x, y, z); k.castShadow = k.receiveShadow = true; g.add(k)
+  }
+  const ball = (r: number, x: number, y: number, z: number, mt: THREE.Material) => add(new THREE.SphereGeometry(r, 7, 5), x, y, z, mt)
+  const tree = (x: number, z: number, s: number) => {
+    add(new THREE.CylinderGeometry(0.09 * s, 0.14 * s, 1.4 * s, 6), x, 0.7 * s, z, m.trunk)
+    ball(0.85 * s, x, 1.9 * s, z, m.leaf); ball(0.6 * s, x + 0.35 * s, 2.45 * s, z - 0.15 * s, m.leaf2); ball(0.5 * s, x - 0.45 * s, 2.2 * s, z + 0.25 * s, m.leaf2)
+  }
+  const long = hw * 2 + 24
+
+  flat(hw * 2 + 1.2, 0.012, hd * 2 + 1.2, 0, 0, m.apron)
+  for (const d of doors) if (d.side === front) {
+    const lx = (d.x - cx) * Math.cos(a) - (d.z - cz) * Math.sin(a)
+    flat(d.w + 0.15, d.car ? 0.028 : 0.034, 3, lx, hd + 1.5, d.car ? m.drive : m.walk)
+  }
+  flat(long, 0.05, 2, 0, hd + 4, m.walk)
+  flat(long, 0.1, 0.15, 0, hd + 5.08, m.apron) // curb
+  flat(long, 0.02, 6, 0, hd + 8.15, m.road)
+  for (let x = -long / 2 + 1; x < long / 2 - 1; x += 2.4) flat(1.2, 0.025, 0.12, x, hd + 8.15, m.mark)
+
+  for (let x = -hw - 1; x <= hw + 1; x += 3) tree(x, -hd - 2.4, 1 + 0.15 * Math.sin(x * 3))
+  for (const side of [-1, 1]) {
+    for (let z = -hd + 1; z < hd - 1; z += 4) tree(side * (hw + 2.6), z, 0.85 + 0.15 * Math.cos(z + side))
+    for (let z = -hd + 0.4, i = 0; z < hd; z += 0.8, i++) {
+      ball(0.28, side * (hw + 0.85), 0.2, z, i % 2 ? m.leaf : m.leaf2)
+      if (i % 3 === 0) ball(0.09, side * (hw + 1.05), 0.34, z + 0.2, m.bloom)
+    }
+    const px = side * (hw + 2)
+    add(new THREE.CylinderGeometry(0.05, 0.08, 3.2, 8), px, 1.6, hd + 4.6, m.pole)
+    ball(0.2, px, 3.3, hd + 4.6, m.lamp)
+  }
+  merge(g)
+  return g
+}
+
 interface Floor { idx: number; plan: Plan; group: THREE.Group; meshes: THREE.Mesh[]; mats: Set<THREE.Material>; box: THREE.Box3 }
 
 function dimLine(g: THREE.Group, m: M, ax: number, az: number, bx: number, bz: number, text: string) {
@@ -342,7 +399,8 @@ export function createViewer(el: HTMLElement, ev: Events) {
   scene.add(new THREE.HemisphereLight('#ffffff', '#33405a', 0.4))
   const sun = new THREE.DirectionalLight('#fff0dc', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-PI / 2), std('#131b2b', { roughness: 1 })); ground.receiveShadow = true; scene.add(ground)
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-PI / 2), std('#2b4233', { roughness: 1 })); ground.receiveShadow = true; scene.add(ground)
+  const siteMats = mkSite(), site = new THREE.Group(); scene.add(site)
   const world = new THREE.Group(); scene.add(world)
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 800)
@@ -370,7 +428,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
   }
   controls.addEventListener('start', () => { goal = null })
 
-  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); hover = null; ev.onHover?.(null); invalidate() }
+  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); site.visible = mode === 'building'; hover = null; ev.onHover?.(null); invalidate() }
   const highlight = (i: number | null) => {
     hover = i; ev.onHover?.(i); invalidate()
     floors.forEach(f => fade(f, mode === 'building' && i != null && f.idx !== i ? 0.1 : 1))
@@ -416,6 +474,8 @@ export function createViewer(el: HTMLElement, ev: Events) {
   const clear = () => {
     floors.forEach(f => { world.remove(f.group); f.group.traverse(o => { (o as THREE.Mesh).geometry?.dispose(); const t = (o as THREE.Mesh).material; if (t) [t].flat().forEach(x => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose() }) }) })
     floors = []
+    site.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
+    site.clear()
   }
 
   return {
@@ -427,6 +487,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
       const all = new THREE.Box3(); floors.forEach(f => all.union(f.box))
       const c = all.getCenter(new THREE.Vector3()), r = all.getBoundingSphere(new THREE.Sphere()).radius
       ground.position.set(c.x, all.min.y - 0.002, c.z); ground.scale.setScalar(r * 6)
+      if (plans[0].level >= 0) { const yard = landscape(plans[0], siteMats); yard.position.y = all.min.y; site.add(yard) }
         ; (scene.fog as THREE.Fog).near = r * 3; (scene.fog as THREE.Fog).far = r * 7
       sun.position.set(c.x + r * 1.2, c.y + r * 2, c.z + r * 1.5); sun.target.position.copy(c)
       const sc = sun.shadow.camera; sc.left = sc.bottom = -r * 1.4; sc.right = sc.top = r * 1.4; sc.near = 0.1; sc.far = r * 8; sc.updateProjectionMatrix()
