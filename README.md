@@ -1,75 +1,84 @@
-# React + TypeScript + Vite
+# ArchLang 3D
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Write a building as plain text and explore it in 3D, right in the browser. No backend needed.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **3D views:** whole building or single floor. Hover to isolate a floor, click to open it.
+- **Stairs:** two flights with a mid-landing, and an opening in the floor above.
+- **Engineer mode:** dimensions, grid, areas and schedules.
+- **AI ready:** copy the built-in guide into any AI agent and describe your building.
+- **Six languages:** English, فارسی, العربية, Français, Deutsch, 中文, with right-to-left layout.
+- **Full screen** and responsive layout.
 
-## React Compiler
+## Exports
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Export | Contents |
+| --- | --- |
+| PNG | Current camera view |
+| GLB | 3D model, all floors or one |
+| SVG | 2D plan, one floor or all |
+| JSON | Geometry and metrics |
+| CSV | Room schedule |
+| HTML 2D map | Interactive offline floor plans |
+| Engineering drawings | A3 sheets, printable to PDF |
+| 3D viewer (HTML) | Read-only offline copy of the app |
 
-## Expanding the ESLint configuration
+The interface is translated. Exported documents and parser messages are in English.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Engineering drawings are for presentation, not construction.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Getting started
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Requires Node.js 20.19 or newer and pnpm.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+pnpm install
+pnpm dev       # development server
+pnpm build     # type check and production build
+pnpm preview   # serve the build
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The **3D viewer (HTML)** export works only from a production build (`pnpm preview` or a deployed site).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## ArchLang example
 
 ```
+plan "0:Home" {
+  units mm
+  wall id=w_s exterior { (0,0) (8000,0) }
+  wall id=w_e exterior { (8000,0) (8000,5000) }
+  wall id=w_n exterior { (0,5000) (8000,5000) }
+  wall id=w_w exterior { (0,0) (0,5000) }
+  room id=r_live at (0,0) size 8000x5000 label "Living" uses living
+  door id=d_main on w_s at 1000 width 900
+  window on w_s at 4500 width 2000
+  furniture sofa in r_live anchor bottom-left inset 200 size 900x2000
+}
+```
+
+The title is `level:name`, one `plan` per floor. The full syntax is in [`src/lib/agent-guide.md`](src/lib/agent-guide.md).
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `B` | Building view |
+| `↑` / `↓` | Change floor |
+| `C` | Code editor |
+| `E` | Engineer mode |
+| `R` | Reset camera |
+| `F` | Full screen |
+| `Esc` | Close menus, exit full screen |
+
+## Deploying to GitHub Pages
+
+Set `base: './'` in `vite.config.ts`, build, and publish the `dist` folder.
+
+## Tech stack
+
+React, TypeScript, Vite, Tailwind CSS, three.js and Lucide icons.
+
+## License
+
+[MIT](LICENSE)
