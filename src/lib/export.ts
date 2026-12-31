@@ -377,6 +377,28 @@ export function plansToDrawings(plans: Plan[]): string {
   return `<!doctype html><html><head><meta charset='utf-8'><title>Engineering drawings</title><style>@page{size:A3 landscape;margin:0}body{margin:0;background:#555}svg{display:block;width:100%;max-width:420mm;height:auto;margin:12px auto;background:#fff}button{position:fixed;right:16px;top:16px;padding:10px 16px}@media print{body{background:#fff}button{display:none}svg{width:420mm;height:296mm;margin:0;break-after:page}}</style></head><body><button onclick='print()'>Print / Save as PDF</button>${sheets}</body></html>`
 }
 
+/** The running app plus this model, packed into one offline, read-only HTML file. */
+export async function appToHTML(src: string): Promise<string> {
+  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')
+  if (import.meta.env.DEV || !script) throw new Error('Run "npm run build && npm run preview", then export from there')
+  const get = async (url: string) => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(`Cannot read ${url}`)
+    return r.text()
+  }
+  const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter(l => l.href.startsWith(location.origin))
+  const css = (await Promise.all(links.map(l => get(l.href)))).join('\n')
+  const code = await get(script.src)
+  const app = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(new Blob([code], { type: 'text/javascript' }))
+  })
+  const data = JSON.stringify({ src }).replace(/</g, '\\u003c')
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ArchLang 3D viewer</title><style>${css}</style></head><body><div id="root"></div><script>window.__ARCH__=${data}</script><script type="module" src="${app}"></script></body></html>`
+}
+
 export function sanitize(s: string): string {
   return s.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'plan'
 }

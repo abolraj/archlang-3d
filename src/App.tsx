@@ -5,7 +5,7 @@ import GUIDE from './lib/agent-guide.md?raw'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
 import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
-import { download, downloadURL, plansToDrawings, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
+import { download, downloadURL, appToHTML, plansToDrawings, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
 
 const Btn = ({ on, off, title, onClick, children }: { on?: boolean; off?: boolean; title?: string; onClick: () => void; children: ReactNode }) => (
   <button type='button' title={title} aria-label={title} disabled={off} onClick={onClick} aria-pressed={on}
@@ -50,15 +50,18 @@ function Engineer({ p }: { p: Plan }) {
   )
 }
 
-const EXPORT_ICONS = [<ImageIcon size={16} />, <Box size={16} />, <FileImage size={16} />, <Files size={16} />, <Braces size={16} />, <Sheet size={16} />, <Globe size={16} />, <Ruler size={16} />]
+// Set only inside an exported viewer file.
+const SHARED = (window as Window & { __ARCH__?: { src: string } }).__ARCH__
+
+const EXPORT_ICONS = [<ImageIcon size={16} />, <Box size={16} />, <FileImage size={16} />, <Files size={16} />, <Braces size={16} />, <Sheet size={16} />, <Globe size={16} />, <Ruler size={16} />, <Globe size={16} />]
 
 export default function App() {
-  const [src, setSrc] = useState(SAMPLE)
+  const [src, setSrc] = useState(SHARED?.src ?? SAMPLE)
   const [ds, setDs] = useState(src)
   useEffect(() => { const t = setTimeout(() => setDs(src), 300); return () => clearTimeout(t) }, [src])
   const { plans, diag } = useMemo(() => { try { return parseArch(ds) } catch (e) { return { plans: [] as Plan[], diag: [`Parse failed: ${(e as Error).message}`] } } }, [ds])
   const [mode, setMode] = useState<Mode>('building'), [sel, setSel] = useState(0), [hover, setHover] = useState<number | null>(null), [eng, setEng] = useState(false)
-  const [code, setCode] = useState(() => window.innerWidth >= 1024), [full, setFull] = useState(false), [menu, setMenu] = useState(false)
+  const [code, setCode] = useState(() => !SHARED && window.innerWidth >= 1024), [full, setFull] = useState(false), [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const copyGuide = async () => {
     try { await navigator.clipboard.writeText(GUIDE); setCopied(true); setTimeout(() => setCopied(false), 2000) }
@@ -94,7 +97,7 @@ export default function App() {
       const k = e.key.toLowerCase()
       if (k === 'f') toggleFull()
       else if (k === 'escape') { setMenu(false); if (full) toggleFull() }
-      else if (k === 'c') { if (!full) setCode(x => !x) }
+      else if (k === 'c') { if (!full && !SHARED) setCode(x => !x) }
       else if (k === 'e') setEng(x => !x)
       else if (k === 'r') v.current?.resetView()
       else if (k === 'b' && multi) setMode('building')
@@ -126,8 +129,9 @@ export default function App() {
     ['SVG plans', 'Every floor', () => saveSVG(plans)],
     ['JSON data', 'Geometry and metrics', () => download('archlang.json', plansToJSON(plans, diag), 'application/json')],
     ['CSV rooms', 'Room schedule', () => download('archlang-rooms.csv', roomsToCSV(plans), 'text/csv')],
-    ['HTML map', 'Interactive page, all floors', () => download('archlang-plans.html', plansToHTML(plans), 'text/html')],
+    ['HTML 2D map', 'Interactive page, all floors', () => download('archlang-plans.html', plansToHTML(plans), 'text/html')],
     ['Engineering drawings', 'A3 sheets, print to PDF', () => download('archlang-drawings.html', plansToDrawings(plans), 'text/html')],
+    ['3D viewer (HTML)', 'Read-only copy of this view', () => { setErr(null); appToHTML(src).then(html => download('archlang-viewer.html', html, 'text/html')).catch((e: Error) => setErr(e.message)) }],
   ]
 
   const viewSwitch = (
@@ -153,15 +157,15 @@ export default function App() {
       {!full && (
         <header className='relative z-30 flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-900 border-b border-white/10'>
           <h1 className='text-base font-semibold tracking-tight mr-2'>ArchLang <span className='text-sky-400'>3D</span></h1>
-          <Btn on={code} title='Show or hide the code editor (C)' onClick={() => { if (!code && window.innerWidth < 768) setEng(false); setCode(!code) }}>
+          {!SHARED && <Btn on={code} title='Show or hide the code editor (C)' onClick={() => { if (!code && window.innerWidth < 768) setEng(false); setCode(!code) }}>
             <Code size={18} />{diag.length > 0 && <span className='ml-1.5 rounded-full bg-amber-300 text-slate-950 text-[10px] px-1.5'>{diag.length}</span>}
-          </Btn>
+          </Btn>}
           {viewSwitch}
           {floorPicker}
           <div className='ml-auto flex items-center gap-1'>
             <Btn on={eng} title='Dimensions and schedules (E)' onClick={() => { if (!eng && window.innerWidth < 768) setCode(false); setEng(!eng) }}><Ruler size={18} /></Btn>
             <Btn title='Reset camera (R)' onClick={() => v.current?.resetView()}><RotateCcw size={18} /></Btn>
-            <div className='relative'>
+            <div className={SHARED ? 'hidden' : 'relative'}>
               <Btn title='Export' off={!plans.length || busy} onClick={() => setMenu(x => !x)}>{busy ? <Loader size={18} className='animate-spin' /> : <Download size={18} />}</Btn>
               {menu && (
                 <>
