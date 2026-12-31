@@ -9,7 +9,7 @@ export default function Footer() {
             <a href="https://abolfazlrajaee.ir" target="blank" className="text-[#2196F3] hover:underline">
                 Abolfazl
             </a>
-            <a className="grow text-right" href="https://github.com/abolraj/icon-packs">
+            <a className="grow text-right" href="https://github.com/abolraj/archlang-3d">
                 <svg xmlns="http://www.w3.org/2000/svg" className="size-6 ml-auto" width="24" height="24" fill="#2196F3" viewBox="0 0 24 24">
                     <title>
                         GitHub</title>
