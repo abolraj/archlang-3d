@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Box, Braces, Building2, Code, Download, FileImage, Files, Globe, Image as ImageIcon, Layers, Loader, Maximize, Minimize, RotateCcw, Ruler, Sheet, X } from 'lucide-react'
 import { Bot, Check } from 'lucide-react'
 import GUIDE from './lib/agent-guide.md?raw'
-import { LANGS, initialLang, setLang, t, type Lang } from './lib/i18n'
+import { LANGS, initialLang, setLang, t, tn, type Lang } from './lib/i18n'
 import { FH, metrics, parseArch, type Plan } from './lib/archlang'
 import SAMPLE from './lib/sample'
-import { createViewer, fmt, num, type Mode, type Viewer } from './lib/viewer'
+import { createViewer, fmt, num, type Mode, type Part, type Viewer } from './lib/viewer'
 import { download, downloadURL, appToHTML, plansToDrawings, plansToHTML, plansToJSON, plansToSVG, roomsToCSV, sanitize } from './lib/export'
 import Footer from './components/Footer'
 
@@ -41,13 +41,13 @@ function Engineer({ p }: { p: Plan }) {
   ]
   return (
     <>
-      <Sec title={`${t('Level')} ${p.level} · ${p.name}`}>
+      <Sec title={`${t('Level')} ${p.level} · ${tn(p.name)}`}>
         <dl className='mono text-[11px] leading-5 grid grid-cols-[auto_1fr] gap-x-3'>{kv.map(([k, v]) => <div key={k} className='contents'><dt className='text-slate-400'>{t(k)}</dt><dd dir='ltr' className='rtl:text-right'>{v}</dd></div>)}</dl>
       </Sec>
       <Sec title='Rooms'><Table head={['id', 'size', 'area m²']} rows={p.rooms.map(r => [r.id, `${num(r.w, u)}×${num(r.d, u)}`, (r.w * r.d).toFixed(2)])} /></Sec>
-      <Sec title='Walls'><Table head={['id', 'kind', 't', 'h', 'length']} rows={p.walls.map(w => [w.id, w.kind, num(w.t, u), num(w.h, u), num(w.segs.reduce((a, s) => a + s.len, 0), u)])} /></Sec>
-      <Sec title='Openings'><Table head={['id', 'style', 'wall', 'at', 'w', 'sill', 'h']} rows={p.ops.map(o => [o.id, o.style, o.wall, num(o.at, u), num(o.w, u), num(o.sill, u), num(o.h, u)])} /></Sec>
-      <Sec title='Furniture'><Table head={['kind', 'x', 'y', 'w', 'd']} rows={p.furn.map(f => [f.kind, num(f.x, u), num(f.y, u), num(f.w, u), num(f.d, u)])} /></Sec>
+      <Sec title='Walls'><Table head={['id', 'kind', 't', 'h', 'length']} rows={p.walls.map(w => [w.id, tn(w.kind), num(w.t, u), num(w.h, u), num(w.segs.reduce((a, s) => a + s.len, 0), u)])} /></Sec>
+      <Sec title='Openings'><Table head={['id', 'style', 'wall', 'at', 'w', 'sill', 'h']} rows={p.ops.map(o => [o.id, tn(o.style), o.wall, num(o.at, u), num(o.w, u), num(o.sill, u), num(o.h, u)])} /></Sec>
+      <Sec title='Furniture'><Table head={['kind', 'x', 'y', 'w', 'd']} rows={p.furn.map(f => [tn(f.kind), num(f.x, u), num(f.y, u), num(f.w, u), num(f.d, u)])} /></Sec>
     </>
   )
 }
@@ -95,12 +95,13 @@ export default function App() {
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null)
   const multi = plans.length > 1, emode: Mode = multi ? mode : 'floor', cur = Math.min(sel, Math.max(plans.length - 1, 0))
   const host = useRef<HTMLDivElement>(null), v = useRef<Viewer | null>(null)
+  const [part, setPart] = useState<Part | null>(null)
 
   useEffect(() => {
-    const x = createViewer(host.current!, { onHover: setHover, onPick: i => { setSel(i); setMode('floor') } })
+    const x = createViewer(host.current!, { onPart: setPart, onHover: setHover, onPick: i => { setSel(i); setMode('floor') } })
     v.current = x; return () => x.dispose()
   }, [])
-  useEffect(() => { v.current?.load(plans, eng) }, [plans, eng])
+  useEffect(() => { v.current?.load(plans, eng) }, [plans, eng, lang])
   useEffect(() => { v.current?.setView(emode, cur) }, [emode, cur])
 
   const toggleFull = () => {
@@ -169,8 +170,8 @@ export default function App() {
     <Group>
       {plans.map((p, i) => (
         <div key={i} onMouseEnter={() => v.current?.highlight(i)} onMouseLeave={() => v.current?.highlight(null)}>
-          <Btn on={emode === 'floor' ? i === cur : i === hover} title={`${t('Level')} ${p.level}: ${p.name} (↑ / ↓)`} onClick={() => pickFloor(i)}>
-            <span className='mono'>{p.level}</span><span className='hidden xl:inline ml-1.5'>{p.name}</span>
+          <Btn on={emode === 'floor' ? i === cur : i === hover} title={`${t('Level')} ${p.level}: ${tn(p.name)} (↑ / ↓)`} onClick={() => pickFloor(i)}>
+            <span className='mono'>{p.level}</span><span className='hidden xl:inline'>{tn(p.name)}</span>
           </Btn>
         </div>
       ))}
@@ -255,6 +256,19 @@ export default function App() {
         <main className='relative flex-1 min-w-0'>
           <div ref={host} className='absolute inset-0 touch-none' />
           {!plans.length && <div className='absolute inset-0 grid place-items-center p-6 text-center text-slate-400 text-sm pointer-events-none'>{t('Add a plan block in the code editor, or load the sample.')}</div>}
+          {part && emode === 'floor' && (
+            <div role='status' className={`absolute left-1/2 -translate-x-1/2 ${full ? 'top-16' : 'top-3'} z-10 glass rounded-full px-4 py-2 flex items-center gap-2 whitespace-nowrap max-w-[92%] overflow-hidden pointer-events-none`}>
+              {part.type !== 'room' && part.type !== 'furniture' && <span className='text-xs text-sky-300'>{t(part.type === 'door' ? 'Door' : part.type === 'window' ? 'Window' : 'Wall')}</span>}
+              {part.room && part.room !== part.name && (
+                <>
+                  <span dir='auto' className='text-sm text-slate-300 truncate'>{tn(part.room)}</span>
+                  <span className='text-slate-500'>/</span>
+                </>
+              )}
+              <span dir='auto' className='text-sm font-semibold capitalize truncate'>{tn(part.name)}</span>
+              <span dir='ltr' className='mono text-[11px] text-slate-400'>{part.info}</span>
+            </div>
+          )}
           {full && (
             <div className='absolute top-3 left-3 right-3 flex flex-wrap items-center gap-2'>
               <div className='glass rounded-xl'>{viewSwitch}</div>

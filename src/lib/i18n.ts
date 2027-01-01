@@ -67,7 +67,61 @@ const D: Record<string, [string, string, string, string, string]> = {
   'style': ['سبک', 'النمط', 'style', 'Stil', '样式'],
   'wall': ['دیوار', 'الجدار', 'mur', 'Wand', '墙'],
   'at': ['موقعیت', 'الموضع', 'position', 'Position', '位置'],
+  'Door': ['در', 'باب', 'Porte', 'Tür', '门'],
+  'Window': ['پنجره', 'نافذة', 'Fenêtre', 'Fenster', '窗'],
+  'Wall': ['دیوار', 'جدار', 'Mur', 'Wand', '墙'],
   'sill': ['کف پنجره', 'العتبة', 'allège', 'Brüstung', '窗台'],
+}
+
+// Common building words, matched ignoring case. Order: fa, ar, fr, de, zh
+const N: Record<string, [string, string, string, string, string]> = {
+  'bed': ['تخت', 'سرير', 'Lit', 'Bett', '床'],
+  'robe': ['کمد لباس', 'خزانة ملابس', 'Armoire', 'Kleiderschrank', '衣柜'],
+  'wardrobe': ['کمد لباس', 'خزانة ملابس', 'Armoire', 'Kleiderschrank', '衣柜'],
+  'sofa': ['مبل', 'أريكة', 'Canapé', 'Sofa', '沙发'],
+  'table': ['میز', 'طاولة', 'Table', 'Tisch', '桌子'],
+  'rug': ['فرش', 'سجادة', 'Tapis', 'Teppich', '地毯'],
+  'fridge': ['یخچال', 'ثلاجة', 'Réfrigérateur', 'Kühlschrank', '冰箱'],
+  'stove': ['اجاق گاز', 'موقد', 'Cuisinière', 'Herd', '炉灶'],
+  'kitchen sink': ['سینک', 'حوض المطبخ', 'Évier', 'Spüle', '水槽'],
+  'counter': ['کابینت', 'سطح عمل', 'Plan de travail', 'Arbeitsplatte', '操作台'],
+  'shower': ['دوش', 'دش', 'Douche', 'Dusche', '淋浴'],
+  'wc': ['توالت', 'مرحاض', 'WC', 'WC', '马桶'],
+  'basin': ['روشویی', 'مغسلة', 'Lavabo', 'Waschbecken', '洗手盆'],
+  'elevator': ['آسانسور', 'مصعد', 'Ascenseur', 'Aufzug', '电梯'],
+  'lift': ['آسانسور', 'مصعد', 'Ascenseur', 'Aufzug', '电梯'],
+  'stairs': ['راه‌پله', 'الدرج', 'Escalier', 'Treppe', '楼梯'],
+  'box': ['جعبه', 'صندوق', 'Bloc', 'Block', '方块'],
+  'living': ['نشیمن', 'غرفة المعيشة', 'Séjour', 'Wohnzimmer', '客厅'],
+  'kitchen': ['آشپزخانه', 'المطبخ', 'Cuisine', 'Küche', '厨房'],
+  'living / kitchen': ['نشیمن و آشپزخانه', 'المعيشة والمطبخ', 'Séjour / cuisine', 'Wohnküche', '客厅 / 厨房'],
+  'bedroom': ['اتاق خواب', 'غرفة النوم', 'Chambre', 'Schlafzimmer', '卧室'],
+  'bath': ['حمام', 'الحمام', 'Salle de bain', 'Bad', '浴室'],
+  'wc / bath': ['سرویس و حمام', 'الحمام والمرحاض', 'WC / bain', 'WC / Bad', '卫浴'],
+  'lobby': ['لابی', 'الردهة', 'Hall', 'Foyer', '大堂'],
+  'lift lobby': ['لابی آسانسور', 'ردهة المصعد', 'Palier ascenseur', 'Aufzugsvorraum', '电梯厅'],
+  'storage': ['انباری', 'المخزن', 'Rangement', 'Abstellraum', '储藏室'],
+  'parking': ['پارکینگ', 'موقف السيارات', 'Parking', 'Stellplatz', '停车位'],
+  'aisle': ['مسیر عبور', 'الممر', 'Allée', 'Fahrgasse', '通道'],
+  'keeper living': ['نشیمن سرایدار', 'معيشة الحارس', 'Séjour du gardien', 'Hausmeister-Wohnzimmer', '管理员客厅'],
+  'keeper bedroom': ['خواب سرایدار', 'غرفة نوم الحارس', 'Chambre du gardien', 'Hausmeister-Schlafzimmer', '管理员卧室'],
+  'apartment': ['آپارتمان', 'شقة', 'Appartement', 'Wohnung', '公寓'],
+  'ground': ['همکف', 'الأرضي', 'Rez-de-chaussée', 'Erdgeschoss', '首层'],
+  'home': ['خانه', 'منزل', 'Maison', 'Haus', '住宅'],
+  'exterior': ['خارجی', 'خارجي', 'extérieur', 'Außenwand', '外墙'],
+  'partition': ['تیغه', 'قاطع', 'cloison', 'Trennwand', '隔墙'],
+  'hinged': ['لولایی', 'مفصلي', 'battante', 'Drehtür', '平开'],
+  'sliding': ['کشویی', 'منزلق', 'coulissante', 'Schiebetür', '推拉'],
+  'pocket': ['کشویی توکار', 'منزلق داخل الجدار', 'à galandage', 'Taschentür', '隐藏推拉'],
+  'window': ['پنجره', 'نافذة', 'fenêtre', 'Fenster', '窗'],
+}
+
+/** Translate a name from the model; a trailing number is kept, unknown names stay as written. */
+export function tn(name: string): string {
+  if (current === 'en') return name
+  const [, base = name, n = ''] = name.match(/^(.*?)(\s+\d+)?$/) ?? []
+  const row = N[base.toLowerCase().replace(/_/g, ' ')]
+  return row ? row[['fa', 'ar', 'fr', 'de', 'zh'].indexOf(current)] + n : name
 }
 
 const isLang = (s: string): s is Lang => LANGS.some(([code]) => code === s)

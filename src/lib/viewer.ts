@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { tn } from './i18n'
 import { FH, innerRect, type Bounds, type Furn, type Op, type Plan, type Room, type Wall } from './archlang'
 
 export type Mode = 'building' | 'floor'
-export interface Events { onHover?: (i: number | null) => void; onPick?: (i: number) => void }
+export interface Part { type: 'room' | 'furniture' | 'door' | 'window' | 'wall'; name: string; info: string; room?: string }
+export interface Events { onHover?: (i: number | null) => void; onPick?: (i: number) => void; onPart?: (p: Part | null) => void }
 export type Viewer = ReturnType<typeof createViewer>
 
 const SL = 0.2 // slab thickness; floor surface sits at +SL above the level base
@@ -330,7 +332,7 @@ function buildFloor(p: Plan, eng: boolean, idx: number, plans: Plan[]): Floor {
       pl.rotation.x = -PI / 2; pl.position.set((a.x0 + a.x1) / 2, SL + 0.003, (a.y0 + a.y1) / 2); pl.receiveShadow = true; g.add(pl)
     }
     if (k === 'asphalt' && /park/i.test(r.label)) for (const s of [0.05, r.w - 0.05]) box(g, 0.08, 0.004, r.d - 0.2, r.x + s, SL + 0.003, cz, m.white)
-    const L = flat(r.label, eng ? 0.32 : 0.28, '#f1f5f9'); L.position.set(cx, SL + 0.02, cz - (eng ? 0.22 : 0)); g.add(L)
+    const L = flat(tn(r.label), eng ? 0.32 : 0.28, '#f1f5f9'); L.position.set(cx, SL + 0.02, cz - (eng ? 0.22 : 0)); g.add(L)
     if (eng) { const D = flat(`${num(r.w, p.unit)} × ${num(r.d, p.unit)} ${p.unit} · ${(r.w * r.d).toFixed(1)} m²`, 0.2, '#7dd3fc'); D.position.set(cx, SL + 0.02, cz + 0.15); g.add(D) }
   }
 
@@ -408,7 +410,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = PI / 2 - 0.02; controls.screenSpacePanning = true
 
   let floors: Floor[] = [], mode: Mode = 'building', sel = 0, hover: number | null = null
-  let dirty = true
+  let dirty = true, lastPart = ''
   const invalidate = () => { dirty = true; renderer.shadowMap.needsUpdate = true }
   controls.addEventListener('change', () => { dirty = true })
   let goal: { pos: THREE.Vector3; tgt: THREE.Vector3 } | null = null
@@ -428,7 +430,7 @@ export function createViewer(el: HTMLElement, ev: Events) {
   }
   controls.addEventListener('start', () => { goal = null })
 
-  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); site.visible = mode === 'building'; hover = null; ev.onHover?.(null); invalidate() }
+  const applyVis = () => { floors.forEach(f => { f.group.visible = mode === 'building' || f.idx === sel; fade(f, 1) }); site.visible = mode === 'building'; hover = null; ev.onHover?.(null); lastPart = ''; ev.onPart?.(null); invalidate() }
   const highlight = (i: number | null) => {
     hover = i; ev.onHover?.(i); invalidate()
     floors.forEach(f => fade(f, mode === 'building' && i != null && f.idx !== i ? 0.1 : 1))
@@ -453,7 +455,43 @@ export function createViewer(el: HTMLElement, ev: Events) {
     return best
   }
   const cv = renderer.domElement; let down: [number, number] | null = null
-  cv.addEventListener('pointermove', e => { if (e.buttons || mode !== 'building') return; const i = pick(e); if (i !== hover) highlight(i) })
+  /** Nearest room, furniture, opening or wall under the pointer on the shown floor. */
+  const partAt = (e: PointerEvent): Part | null => {
+    const f = floors.find(x => x.idx === sel); if (!f) return null
+    const r = el.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera)
+    const p = f.plan, u = p.unit, base = p.level * FH + SL
+    const volume = new THREE.Box3(), hit = new THREE.Vector3()
+    let best: Part | null = null, near = Infinity
+    const test = (q: THREE.Ray, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, part: Part) => {
+      volume.min.set(x0, y0, z0); volume.max.set(x1, y1, z1)
+      if (!q.intersectBox(volume, hit)) return
+      const d = hit.distanceTo(q.origin)
+      if (d < near) { near = d; best = part }
+    }
+    for (const m of p.rooms) test(ray.ray, m.x, m.x + m.w, base - 0.01, base + 0.005, m.y, m.y + m.d, { type: 'room', name: m.label, info: `${num(m.w, u)} × ${num(m.d, u)} ${u} · ${(m.w * m.d).toFixed(2)} m²` })
+    for (const n of p.furn) test(ray.ray, n.x, n.x + n.w, base, base + Math.max(n.h, 0.04), n.y, n.y + n.d, { type: 'furniture', room: p.rooms.find(m => n.x + n.w / 2 >= m.x && n.x + n.w / 2 <= m.x + m.w && n.y + n.d / 2 >= m.y && n.y + n.d / 2 <= m.y + m.d)?.label, name: n.label ?? n.kind.replace(/_/g, ' '), info: `${num(n.w, u)} × ${num(n.d, u)} ${u}` })
+    for (const w of p.walls) for (const s of w.segs) {
+      // work in the segment's own axes so angled walls are exact
+      const cs = (s.b.x - s.a.x) / s.len, sn = (s.b.y - s.a.y) / s.len, o = ray.ray.origin, d = ray.ray.direction
+      const ox = o.x - s.a.x, oz = o.z - s.a.y
+      const q = new THREE.Ray(new THREE.Vector3(ox * cs + oz * sn, o.y, oz * cs - ox * sn), new THREE.Vector3(d.x * cs + d.z * sn, d.y, d.z * cs - d.x * sn))
+      const h = w.t / 2
+      test(q, 0, s.len, base, base + w.h, -h, h, { type: 'wall', name: w.id, info: `${tn(w.kind)} · ${fmt(s.len, u)}` })
+      for (const a of s.ops) test(q, a.c - a.w / 2, a.c + a.w / 2, base + a.sill, base + a.sill + a.h, -h - 0.02, h + 0.02, { type: a.kind, name: a.id, info: `${num(a.w, u)} × ${num(a.h, u)} ${u}` })
+    }
+    return best
+  }
+  const showPart = (part: Part | null) => {
+    const key = part ? `${part.type}|${part.room}|${part.name}|${part.info}` : ''
+    if (key !== lastPart) { lastPart = key; ev.onPart?.(part) }
+  }
+  cv.addEventListener('pointermove', e => {
+    if (e.buttons) return
+    if (mode === 'floor') { showPart(partAt(e)); return }
+    const i = pick(e); if (i !== hover) highlight(i)
+  })
+  cv.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') showPart(null) })
+  cv.addEventListener('pointerup', e => { if (mode === 'floor' && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) showPart(partAt(e)) })
   cv.addEventListener('pointerleave', () => { if (hover != null) highlight(null) })
   cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY] })
   cv.addEventListener('pointerup', e => {
